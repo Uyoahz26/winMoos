@@ -1,0 +1,14 @@
+# Build output and local deliverables
+/target/
+/dist/
+
+# Local editor and OS files
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini
+
+# Logs and diagnostics
+*.log
+*.csv
+*.tmp

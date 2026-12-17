@@ -2,7 +2,16 @@ param(
     [string]$Exe = (Join-Path (Split-Path -Parent $PSScriptRoot) 'target\release\winmoos.exe')
 )
 $ErrorActionPreference = 'Stop'
-if (Get-Process -Name winmoos -ErrorAction SilentlyContinue) { throw 'Exit existing winMoos processes before running the isolated smoke test.' }
+if (Get-Process -Name 'winmoos*' -ErrorAction SilentlyContinue) { throw 'Exit existing winMoos processes before running the isolated smoke test.' }
+# A renamed executable still shares the real backend's per-user singleton.
+$sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+$existing = $null
+try { $existing = [Threading.Mutex]::OpenExisting("Local\winMoos-$sid-v1") }
+catch [Threading.WaitHandleCannotBeOpenedException] { }
+if ($existing) {
+    $existing.Dispose()
+    throw 'An existing backend holds the singleton; leave the daily instance untouched.'
+}
 
 function Request-Runtime($Message) {
     $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value

@@ -6,9 +6,16 @@ description = "Smooth, adaptive mouse-wheel scrolling for Windows"
 license = "MIT"
 publish = false
 
+[package.metadata.winmoos]
+github-repository = ""
+
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+semver = "1"
+# Keep rustls with ring: ureq's "rustls" feature now pulls aws-lc/CMake.
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 crossbeam-queue = "0.3"
 eframe = { version = "0.31.1", default-features = false, features = ["default_fonts", "glow"] }
 windows-sys = { version = "0.59", features = [
@@ -24,6 +31,7 @@ windows-sys = { version = "0.59", features = [
 
 [build-dependencies]
 png = "0.18"
+toml = "0.9"
 
 [profile.release]
 lto = "thin"

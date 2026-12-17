@@ -5,6 +5,7 @@ mod config;
 mod engine;
 mod runtime;
 mod ui;
+mod update;
 
 use std::time::{Duration, Instant};
 
@@ -13,7 +14,7 @@ fn main() {
     let cli = args.iter().any(|a| {
         matches!(
             a.as_str(),
-            "--selftest" | "--status" | "--record" | "--shutdown" | "--help"
+            "--selftest" | "--status" | "--record" | "--shutdown" | "--help" | "--version"
         )
     });
     if cli {
@@ -28,8 +29,12 @@ fn main() {
         Some("--status") => show_response(runtime::Request::GetStatus),
         Some("--shutdown") => show_response(runtime::Request::Shutdown),
         Some("--record") => runtime::run(true),
+        Some("--version") => {
+            println!("winMoos {}", env!("CARGO_PKG_VERSION"));
+            Ok(())
+        }
         Some("--help") => {
-            println!("winMoos\n  (no args)     tray background; opens settings on first launch\n  --settings    open settings only\n  --background  tray only\n  --selftest [--output NEW_PATH]  engine simulation, never injects mouse input\n  --status      print backend status\n  --shutdown    cleanly exit backend\n  --record      bounded diagnostic recording; never swallows input");
+            println!("winMoos\n  (no args)     tray background; opens settings on first launch\n  --settings    open settings only\n  --background  tray only\n  --selftest [--output NEW_PATH]  engine simulation, never injects mouse input\n  --version     print application version\n  --status      print backend status\n  --shutdown    cleanly exit backend\n  --record      bounded diagnostic recording; never swallows input");
             Ok(())
         }
         None | Some("--background") => runtime::run(false),

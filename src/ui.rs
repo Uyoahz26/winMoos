@@ -5,6 +5,7 @@
 //! backend or the file system from the per-frame path.
 
 use std::io::Read;
+use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::sync::OnceLock;
 
 use eframe::egui::{self, Color32, FontFamily, FontId, RichText, Stroke, Vec2};
@@ -16,6 +17,7 @@ use crate::brand;
 use crate::config::{self, Config};
 use crate::engine;
 use crate::runtime::{self, Request, Response, Stats};
+use crate::update::{self, CheckOutcome, UpdateError};
 
 const MAX_EXCLUSION_BYTES: usize = 64 * 1024;
 const MAX_EXCLUSIONS: usize = 128;
@@ -196,6 +198,10 @@ struct SettingsApp {
     stats: Option<Stats>,
     font_available: bool,
     applied_dark: Option<bool>,
+    // This receiver is also the per-window single-flight guard. No JoinHandle
+    // is retained: closing the settings process never waits for the network.
+    update_pending: Option<Receiver<Result<CheckOutcome, UpdateError>>>,
+    update_result: Option<Result<CheckOutcome, UpdateError>>,
 }
 
 impl SettingsApp {
@@ -216,6 +222,8 @@ impl SettingsApp {
             stats: None,
             font_available,
             applied_dark: None,
+            update_pending: None,
+            update_result: None,
         };
         // One bounded startup request; nothing is requested per frame.
         match runtime::request(&Request::GetStatus) {
@@ -790,6 +798,129 @@ impl SettingsApp {
         }
     }
 
+    fn start_update_check(&mut self, ctx: &egui::Context) {
+        self.start_update_check_with(ctx, update::is_configured(), update::check);
+    }
+
+    fn start_update_check_with(
+        &mut self,
+        ctx: &egui::Context,
+        configured: bool,
+        check: impl FnOnce() -> Result<CheckOutcome, UpdateError> + Send + 'static,
+    ) {
+        if !configured || self.update_pending.is_some() {
+            return;
+        }
+        let (sender, receiver) = mpsc::sync_channel(1);
+        let ctx = ctx.clone();
+        self.update_result = None;
+        self.update_pending = Some(receiver);
+        // Dropping the JoinHandle detaches the bounded worker. The UI never
+        // joins it, and a dropped receiver makes a late result harmless.
+        if std::thread::Builder::new()
+            .name("winmoos-update-check".into())
+            .spawn(move || {
+                let result = check();
+                let _ = sender.send(result);
+                ctx.request_repaint();
+            })
+            .is_err()
+        {
+            self.update_pending = None;
+            self.update_result = Some(Err(UpdateError::WorkerUnavailable));
+        }
+    }
+
+    fn poll_update_check(&mut self) {
+        let Some(receiver) = &self.update_pending else {
+            return;
+        };
+        match receiver.try_recv() {
+            Ok(result) => {
+                self.update_pending = None;
+                self.update_result = Some(result);
+            }
+            Err(TryRecvError::Empty) => {}
+            Err(TryRecvError::Disconnected) => {
+                self.update_pending = None;
+                self.update_result = Some(Err(UpdateError::WorkerUnavailable));
+            }
+        }
+    }
+
+    fn version_section(&mut self, ui: &mut egui::Ui, p: Palette) {
+        section_label(ui, p, "版本与更新");
+        let configured = update::is_configured();
+        let checking = self.update_pending.is_some();
+        ui.horizontal(|ui| {
+            ui.label(
+                RichText::new(format!("当前版本 {}", update::CURRENT_VERSION))
+                    .size(13.5)
+                    .color(p.text),
+            );
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui
+                    .add_enabled(
+                        configured && !checking,
+                        egui::Button::new(if checking {
+                            "正在检查…"
+                        } else {
+                            "检查更新"
+                        }),
+                    )
+                    .clicked()
+                {
+                    self.start_update_check(ui.ctx());
+                }
+            });
+        });
+        let (message, color) = if !configured {
+            (
+                "此构建尚未配置官方更新仓库，不会发送网络请求".to_owned(),
+                p.muted,
+            )
+        } else if self.update_pending.is_some() {
+            ("正在向 GitHub 查询最新正式稳定版…".to_owned(), p.muted)
+        } else {
+            match &self.update_result {
+                Some(Ok(CheckOutcome::Available(release))) => (
+                    format!("发现新版本 {}，可手动前往官方发布页", release.version),
+                    p.accent,
+                ),
+                Some(Ok(CheckOutcome::UpToDate { latest })) => (
+                    format!("未发现更高的正式稳定版（最新正式版 {latest}）"),
+                    p.muted,
+                ),
+                Some(Ok(CheckOutcome::NoStableRelease)) => (
+                    "尚无可用的公开正式稳定版（或仓库暂不可访问）".to_owned(),
+                    p.muted,
+                ),
+                Some(Ok(CheckOutcome::NotConfigured)) => (
+                    "此构建尚未配置官方更新仓库，不会发送网络请求".to_owned(),
+                    p.muted,
+                ),
+                Some(Err(error)) => (format!("检查更新失败：{error}"), p.danger),
+                None => (
+                    "仅点击时联网检查正式稳定版；不会自动下载或安装".to_owned(),
+                    p.muted,
+                ),
+            }
+        };
+        ui.add(egui::Label::new(RichText::new(message).size(12.0).color(color)).wrap());
+        if configured {
+            ui.horizontal(|ui| {
+                // egui opens these only after a separate, explicit link click.
+                ui.hyperlink_to(
+                    "项目主页",
+                    format!("https://github.com/{}", update::GITHUB_REPOSITORY),
+                );
+                if let Some(Ok(CheckOutcome::Available(release))) = &self.update_result {
+                    ui.hyperlink_to("打开官方发布页", &release.page_url);
+                }
+            });
+        }
+    }
+
     fn column(&mut self, ui: &mut egui::Ui, p: Palette) {
         ui.add_space(24.0);
         self.header(ui, p);
@@ -803,6 +934,8 @@ impl SettingsApp {
         self.general_section(ui, p);
         ui.add_space(14.0);
         self.advanced_section(ui, p);
+        ui.add_space(14.0);
+        self.version_section(ui, p);
         ui.add_space(12.0);
     }
 
@@ -862,6 +995,12 @@ impl SettingsApp {
 
 impl eframe::App for SettingsApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.poll_update_check();
+        if self.update_pending.is_some() {
+            // Only poll the local channel while a user-started job is alive;
+            // also recover if a worker exits without sending its result.
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        }
         self.apply_theme(ctx);
         let p = Palette::new(self.resolved_dark());
         self.footer(ctx, p);
@@ -1193,6 +1332,164 @@ mod tests {
             stats: None,
             font_available: true,
             applied_dark: None,
+            update_pending: None,
+            update_result: None,
+        }
+    }
+
+    #[test]
+    fn update_checks_start_idle_and_unconfigured_clicks_do_nothing() {
+        let mut app = app();
+        assert!(app.update_pending.is_none() && app.update_result.is_none());
+        app.start_update_check_with(&egui::Context::default(), false, || {
+            panic!("an unconfigured build must not start a worker")
+        });
+        assert!(app.update_pending.is_none() && app.update_result.is_none());
+        assert!(!app.is_dirty());
+    }
+
+    #[test]
+    fn update_check_is_single_flight_and_results_do_not_replace_settings_notice() {
+        let mut app = app();
+        app.notice = Some(Notice {
+            kind: NoticeKind::Info,
+            text: "keep this notice".into(),
+        });
+        let (sender, receiver) = mpsc::sync_channel(1);
+        app.update_pending = Some(receiver);
+        app.start_update_check_with(&egui::Context::default(), true, || {
+            panic!("a pending check must prevent a second worker")
+        });
+        app.poll_update_check();
+        assert!(app.update_pending.is_some());
+        sender.send(Err(UpdateError::Timeout)).unwrap();
+        app.poll_update_check();
+        assert!(app.update_pending.is_none());
+        assert_eq!(app.update_result, Some(Err(UpdateError::Timeout)));
+        assert_eq!(app.notice.as_ref().unwrap().text, "keep this notice");
+        assert!(!app.is_dirty());
+        assert_eq!(app.draft, Config::default());
+    }
+
+    #[test]
+    fn disconnected_update_worker_recovers_and_closed_window_discards_late_result() {
+        let mut app = app();
+        let (sender, receiver) = mpsc::sync_channel(1);
+        app.update_pending = Some(receiver);
+        drop(sender);
+        app.poll_update_check();
+        assert!(app.update_pending.is_none());
+        assert_eq!(app.update_result, Some(Err(UpdateError::WorkerUnavailable)));
+        let (sender, receiver) = mpsc::sync_channel(1);
+        app.update_pending = Some(receiver);
+        drop(app);
+        assert!(sender.send(Ok(CheckOutcome::NoStableRelease)).is_err());
+    }
+
+    #[test]
+    fn background_check_returns_a_message_without_touching_config() {
+        let mut app = app();
+        app.start_update_check_with(&egui::Context::default(), true, || {
+            Ok(CheckOutcome::NoStableRelease)
+        });
+        let receiver = app.update_pending.take().expect("worker started");
+        assert_eq!(
+            receiver
+                .recv_timeout(std::time::Duration::from_secs(5))
+                .unwrap(),
+            Ok(CheckOutcome::NoStableRelease)
+        );
+        assert_eq!(app.draft, Config::default());
+        assert!(!app.is_dirty());
+    }
+
+    #[test]
+    fn version_section_renders_offline_at_supported_widths_in_both_themes() {
+        fn collect_text(shape: &egui::epaint::Shape, texts: &mut Vec<String>) {
+            match shape {
+                egui::epaint::Shape::Text(text) => texts.push(text.galley.text().to_owned()),
+                egui::epaint::Shape::Vec(shapes) => {
+                    for shape in shapes {
+                        collect_text(shape, texts);
+                    }
+                }
+                _ => {}
+            }
+        }
+
+        for width in [640.0, 720.0] {
+            for dark in [false, true] {
+                let ctx = egui::Context::default();
+                let mut app = app();
+                app.draft.follow_system = false;
+                app.draft.dark_mode = dark;
+                app.notice = Some(Notice {
+                    kind: NoticeKind::Info,
+                    text: "settings notice must survive rendering".into(),
+                });
+                let draft_before = app.draft.clone();
+                let saved_before = app.saved.clone();
+                let exclusions_before = app.exclusions.clone();
+                let dirty_before = app.is_dirty();
+                app.apply_theme(&ctx);
+
+                // No native window, backend, font-file lookup or pointer/key
+                // events: exercise the real section in two ordinary UI frames.
+                for _ in 0..2 {
+                    let output = ctx.run(
+                        egui::RawInput {
+                            screen_rect: Some(egui::Rect::from_min_size(
+                                egui::Pos2::ZERO,
+                                Vec2::new(width, 800.0),
+                            )),
+                            ..Default::default()
+                        },
+                        |ctx| {
+                            egui::CentralPanel::default().show(ctx, |ui| {
+                                app.version_section(ui, Palette::new(dark));
+                            });
+                        },
+                    );
+                    let mut texts = Vec::new();
+                    for shape in &output.shapes {
+                        collect_text(&shape.shape, &mut texts);
+                    }
+                    let rendered = texts.join("\n");
+                    assert!(
+                        rendered.contains("版本与更新"),
+                        "{width}, dark={dark}: {rendered}"
+                    );
+                    assert!(rendered.contains(&format!("当前版本 {}", update::CURRENT_VERSION)));
+                    assert!(rendered.contains("检查更新"));
+                    if !update::is_configured() {
+                        assert!(rendered.contains("此构建尚未配置官方更新仓库，不会发送网络请求"));
+                        assert!(!rendered.contains("项目主页"));
+                    } else {
+                        // Keep the test offline when release CI supplies a
+                        // repository too; configured builds must stay idle.
+                        assert!(rendered.contains("仅点击时联网检查正式稳定版"));
+                        assert!(rendered.contains("项目主页"));
+                    }
+                    assert!(!output
+                        .platform_output
+                        .commands
+                        .iter()
+                        .any(|command| { matches!(command, egui::OutputCommand::OpenUrl(_)) }));
+                    assert_eq!(ctx.style().visuals.dark_mode, dark);
+                    assert!(
+                        app.update_pending.is_none(),
+                        "rendering must not start a request"
+                    );
+                    assert!(app.update_result.is_none());
+                    assert_eq!(app.draft, draft_before);
+                    assert_eq!(app.saved, saved_before);
+                    assert_eq!(app.exclusions, exclusions_before);
+                    assert_eq!(app.is_dirty(), dirty_before);
+                    let notice = app.notice.as_ref().expect("notice preserved");
+                    assert!(notice.kind == NoticeKind::Info);
+                    assert_eq!(notice.text, "settings notice must survive rendering");
+                }
+            }
         }
     }
 

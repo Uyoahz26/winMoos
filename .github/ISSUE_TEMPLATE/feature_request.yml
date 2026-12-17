@@ -1,0 +1,28 @@
+name: 功能建议
+description: 描述使用场景和期望，不提交敏感配置或输入记录。
+title: "[建议] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请先阅读 README 的项目定位和已知限制。安全问题请按 SECURITY.md 处理，不在公开表单披露。
+        不要提供私人路径、完整配置、原始输入记录、凭据或未脱敏截图。
+  - type: input
+    id: environment
+    attributes:
+      label: 应用版本 / Windows 版本 / 目标应用
+      description: 如无特定目标应用可写“不适用”；无需设备标识。
+    validations:
+      required: true
+  - type: textarea
+    id: scenario
+    attributes:
+      label: 使用场景与当前问题
+    validations:
+      required: true
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: 期望行为与可接受的替代方案
+    validations:
+      required: true

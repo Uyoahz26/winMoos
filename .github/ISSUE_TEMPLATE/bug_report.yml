@@ -1,0 +1,44 @@
+name: 问题反馈
+description: 报告可复现的功能或兼容性问题；安全漏洞请先阅读 SECURITY.md。
+title: "[问题] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请先阅读 README 的已知问题。安全漏洞不要在这里披露，请按 SECURITY.md 请求私密报告入口。
+        不需要上传诊断文件；请勿粘贴完整配置、原始输入记录、用户名、个人路径或凭据，截图先脱敏。
+  - type: input
+    id: version
+    attributes:
+      label: winMoos 版本
+      description: 从设置页或 --version 获取，并说明是自行构建还是发布包。
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows 版本
+      description: 例如 Windows 11 24H2 x64；不要附带设备标识。
+    validations:
+      required: true
+  - type: input
+    id: target
+    attributes:
+      label: 目标应用及版本
+      description: 不涉及具体应用可填“不适用”；不要提供私人窗口标题或文档内容。
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 最小复现步骤
+      description: 说明是否同时启用其他滚轮增强软件；只提供必要的脱敏设置片段。
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: 预期与实际结果
+      description: 如为源码静态推测，请明确未真实复现，不要写成已验证故障。
+    validations:
+      required: true

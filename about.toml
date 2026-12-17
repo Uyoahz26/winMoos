@@ -1,0 +1,25 @@
+# Closed allow-list. Unknown/changed dependency licenses require a reviewed update.
+accepted = [
+    "MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Zlib",
+    "Unicode-3.0", "OFL-1.1", "Ubuntu-font-1.0", "BSL-1.0", "CDLA-Permissive-2.0",
+]
+targets = ["x86_64-pc-windows-msvc"]
+# Include build dependencies too (e.g. png); exclude test-only dependencies.
+ignore-build-dependencies = false
+ignore-dev-dependencies = true
+ignore-transitive-dependencies = false
+
+[private]
+ignore = false
+
+# dpi ships both texts, but the composite libm notice is not detected automatically.
+[dpi.clarify]
+license = "Apache-2.0 AND MIT"
+[[dpi.clarify.files]]
+path = "LICENSE"
+license = "Apache-2.0"
+checksum = "6dc0e068dcf3a5bc8e054205b85b7720e1d49265bbc64bf515d2cf79197df69a"
+[[dpi.clarify.files]]
+path = "LICENSE-LIBM-MIT"
+license = "MIT"
+checksum = "9eff396a99bafd208e7126602420d6864f6066c08b84485a5b032320a9c01997"

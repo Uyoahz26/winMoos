@@ -1,6 +1,8 @@
 # Build output and local deliverables
 /target/
 /dist/
+/artifacts/
+/.zcode/
 
 # Local editor and OS files
 .vscode/

@@ -9,7 +9,8 @@
 - 设置页「版本与更新」区域、`--version`、从 Cargo 版本生成的 Windows 文件版本及发布元数据校验。
 - 设置页中用户主动触发的 GitHub 正式稳定版本检查；发现新版本后由用户打开官方 Release 页面，不自动下载、安装或执行更新。
 - 可重复的 Windows x64 便携版打包入口、cargo-about 第三方许可材料与最终 zip 的 SHA-256 清单。
-- GitHub Actions 验证及 `v*` tag 触发的 Draft Release 工作流。
+- GitHub Actions 验证；推送 `v*` tag 或向 `main` 推送 `Cargo.toml` 版本变更时校验、打包、自动创建 `v<version>` tag 并生成 Draft Release。
+- 中英文双语 README，便携包同时附带 `README.md` 与 `README.en.md`。
 - 升级 / 降级 / 卸载说明、贡献与安全报告指引、问题 / PR 模板及 Cargo / Actions 依赖更新配置。
 
 ### 兼容性

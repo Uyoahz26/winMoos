@@ -1,21 +1,33 @@
-name: Draft release
+name: Release
 on:
   push:
+    branches: [main]
     tags: ['v*']
+    paths:
+      - Cargo.toml
+  workflow_dispatch:
+    inputs:
+      retry:
+        description: 'Reuse an existing version tag at the current main commit to finish a missing Draft Release'
+        required: false
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 jobs:
-  package:
+  detect:
     runs-on: windows-2022
-    timeout-minutes: 60
+    timeout-minutes: 10
     defaults:
       run:
         shell: pwsh
     outputs:
+      should_release: ${{ steps.metadata.outputs.should_release }}
       version: ${{ steps.metadata.outputs.version }}
+      tag: ${{ steps.metadata.outputs.tag }}
       repository: ${{ steps.metadata.outputs.repository }}
       prerelease: ${{ steps.metadata.outputs.prerelease }}
       notes_base64: ${{ steps.metadata.outputs.notes_base64 }}
@@ -23,11 +35,91 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2, verified via official API
         with:
           persist-credentials: false
-      - name: Validate manifest repository, exact tag and changelog
+      - name: Validate version, lockfile, changelog and tag state
         id: metadata
         env:
-          RELEASE_TAG: ${{ github.ref_name }}
-        run: ./scripts/release-metadata.ps1 -Tag $env:RELEASE_TAG -RequireRepository -GitHubOutput $env:GITHUB_OUTPUT
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          REF: ${{ github.ref }}
+          REPOSITORY: ${{ github.repository }}
+          COMMIT_SHA: ${{ github.sha }}
+          MANUAL_RETRY: ${{ github.event.inputs.retry }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $isTagPush = $env:EVENT_NAME -ceq 'push' -and $env:REF_TYPE -ceq 'tag'
+          if ($isTagPush) {
+            if ($env:REF_NAME -cnotlike 'v*') { throw 'Release tags must start with v.' }
+          } elseif ($env:EVENT_NAME -ceq 'workflow_dispatch') {
+            if ($env:REF -cne 'refs/heads/main') { throw 'Manual release dispatch must run on main.' }
+          } elseif (-not ($env:EVENT_NAME -ceq 'push' -and $env:REF_TYPE -ceq 'branch' -and $env:REF_NAME -ceq 'main')) {
+            throw 'Unsupported release trigger.'
+          }
+          $meta = & ./scripts/release-metadata.ps1
+          if (-not $meta.Repository -or $meta.Repository -cne $env:REPOSITORY) { throw 'Release repository metadata does not match this GitHub repository.' }
+          $meta = & ./scripts/release-metadata.ps1 -Tag $meta.Tag -RequireRepository
+          if ($isTagPush -and $env:REF_NAME -cne $meta.Tag) { throw 'The pushed tag must exactly equal v<package.version>.' }
+          # Tag pushes are checked against their exact tag. Branch pushes release only a new version tag.
+          $encodedTag = [Uri]::EscapeDataString($meta.Tag)
+          $matching = @(gh api --paginate "repos/$($meta.Repository)/git/matching-refs/tags/$encodedTag?per_page=100")
+          if ($LASTEXITCODE -ne 0) { throw 'Could not inspect existing release tags.' }
+          $rawRefs = if ($matching.Count -eq 0) { '[]' } else { $matching -join "`n" }
+          $refs = @((($rawRefs | ConvertFrom-Json) | Where-Object { $_.ref -ceq "refs/tags/$($meta.Tag)" }))
+          if ($refs.Count -gt 1) { throw 'Multiple refs resolve to the same version tag.' }
+          $tagExists = $refs.Count -eq 1
+          $tagCommit = $null
+          if ($tagExists) {
+            $tagObject = $refs[0].object
+            $depth = 0
+            while ($tagObject.type -ceq 'tag') {
+              if (++$depth -gt 10) { throw 'Existing tag nesting is too deep.' }
+              $tagInfo = @(gh api "repos/$($meta.Repository)/git/tags/$($tagObject.sha)")
+              if ($LASTEXITCODE -ne 0) { throw 'Could not resolve the existing annotated tag.' }
+              $tagObject = (($tagInfo -join "`n") | ConvertFrom-Json).object
+            }
+            if ($tagObject.type -cne 'commit') { throw 'Existing version tag does not resolve to a commit.' }
+            $tagCommit = $tagObject.sha
+          }
+          if ($isTagPush) {
+            if (-not $tagExists) { throw 'The pushed release tag is missing.' }
+            if ($tagCommit -cne $env:COMMIT_SHA) { throw 'The pushed tag does not point at this workflow commit.' }
+            $shouldRelease = $true
+          } elseif ($tagExists) {
+            if ($tagCommit -cne $env:COMMIT_SHA) {
+              Write-Host "Version tag $($meta.Tag) already exists at another commit; skipping."
+              $shouldRelease = $false
+            } elseif ($env:EVENT_NAME -ceq 'workflow_dispatch' -and $env:MANUAL_RETRY -ceq 'true') {
+              Write-Host "Retrying Draft Release for existing tag $($meta.Tag) at this commit."
+              $shouldRelease = $true
+            } else {
+              Write-Host "Version tag $($meta.Tag) already exists; skipping."
+              $shouldRelease = $false
+            }
+          } else {
+            $shouldRelease = $true
+          }
+          $lines = @(
+            "should_release=$($shouldRelease.ToString().ToLowerInvariant())",
+            "version=$($meta.Version)",
+            "tag=$($meta.Tag)",
+            "repository=$($meta.Repository)",
+            "prerelease=$($meta.Prerelease.ToString().ToLowerInvariant())",
+            "notes_base64=$([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($meta.Notes)))"
+          )
+          [IO.File]::AppendAllText($env:GITHUB_OUTPUT, (($lines -join "`n") + "`n"), (New-Object Text.UTF8Encoding($false)))
+  package:
+    needs: detect
+    if: needs.detect.result == 'success' && needs.detect.outputs.should_release == 'true'
+    runs-on: windows-2022
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2, verified via official API
+        with:
+          persist-credentials: false
       - name: Test packaging contracts without Cargo or GUI
         run: ./scripts/test-package.ps1
       - name: Install pinned Rust and verification components
@@ -38,11 +130,11 @@ jobs:
         run: ./scripts/install-release-tools.ps1
       - name: Rebuild, fully verify and package from a fresh target
         env:
-          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_TAG: ${{ needs.detect.outputs.tag }}
         run: ./scripts/package.ps1 -Tag $env:RELEASE_TAG -RequireRepository -AllowNetwork
       - name: Recheck package layout, documents and SHA256
         env:
-          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_TAG: ${{ needs.detect.outputs.tag }}
         run: ./scripts/package.ps1 -Tag $env:RELEASE_TAG -RequireRepository -VerifyOnly
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2, verified via official API
         with:
@@ -54,7 +146,8 @@ jobs:
           retention-days: 7
           overwrite: false
   release:
-    needs: package
+    needs: [detect, package]
+    if: needs.detect.result == 'success' && needs.package.result == 'success' && needs.detect.outputs.should_release == 'true'
     runs-on: windows-2022
     timeout-minutes: 10
     # This is the only job with write permission. No project code or build runs here.
@@ -68,14 +161,15 @@ jobs:
         with:
           name: release-windows-x64
           path: ${{ runner.temp }}/winmoos-release-assets
-      - name: Create a new draft only; never replace a release or an asset
+      - name: Create the version tag if needed and create a new draft only
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.ref_name }}
-          RELEASE_VERSION: ${{ needs.package.outputs.version }}
-          RELEASE_REPOSITORY: ${{ needs.package.outputs.repository }}
-          RELEASE_PRERELEASE: ${{ needs.package.outputs.prerelease }}
-          RELEASE_NOTES_BASE64: ${{ needs.package.outputs.notes_base64 }}
+          REF_TYPE: ${{ github.ref_type }}
+          RELEASE_TAG: ${{ needs.detect.outputs.tag }}
+          RELEASE_VERSION: ${{ needs.detect.outputs.version }}
+          RELEASE_REPOSITORY: ${{ needs.detect.outputs.repository }}
+          RELEASE_PRERELEASE: ${{ needs.detect.outputs.prerelease }}
+          RELEASE_NOTES_BASE64: ${{ needs.detect.outputs.notes_base64 }}
         run: |
           $ErrorActionPreference = 'Stop'
           if ($env:RELEASE_REPOSITORY -cne $env:GITHUB_REPOSITORY -or -not $env:RELEASE_REPOSITORY) { throw 'Repository validation failed.' }
@@ -88,20 +182,39 @@ jobs:
           if ($assets.Count -ne 2 -or $zip.Count -ne 1 -or $sums.Count -ne 1) { throw 'Unexpected release assets.' }
           $hash = (Get-FileHash $zip[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant()
           if ([IO.File]::ReadAllText($sums[0].FullName) -cne "$hash  $zipName`n") { throw 'Asset SHA256 mismatch.' }
-          # Confirm the pushed tag already exists and resolves to this workflow commit.
-          $tagRef = gh api "repos/$env:RELEASE_REPOSITORY/git/ref/tags/$env:RELEASE_TAG"
-          if ($LASTEXITCODE -ne 0) { throw 'The pushed release tag is missing.' }
-          $tagObject = (($tagRef -join "`n") | ConvertFrom-Json).object
-          while ($tagObject.type -ceq 'tag') {
-            $tagInfo = gh api "repos/$env:RELEASE_REPOSITORY/git/tags/$($tagObject.sha)"
-            if ($LASTEXITCODE -ne 0) { throw 'Could not resolve annotated tag.' }
-            $tagObject = (($tagInfo -join "`n") | ConvertFrom-Json).object
-          }
-          if ($tagObject.type -cne 'commit' -or $tagObject.sha -cne $env:GITHUB_SHA) { throw 'Pushed tag no longer points at the verified commit.' }
           # Listing must succeed; never treat authentication/network errors as "release missing".
           $existing = gh api --paginate "repos/$env:RELEASE_REPOSITORY/releases?per_page=100" --jq '.[].tag_name'
           if ($LASTEXITCODE -ne 0) { throw 'Could not check existing releases.' }
           if (@($existing) -ccontains $env:RELEASE_TAG) { throw 'A release/draft already exists for this tag; refusing to overwrite.' }
+          # Reuse an existing tag only after resolving it to this verified commit; otherwise create it now.
+          $encodedTag = [Uri]::EscapeDataString($env:RELEASE_TAG)
+          $matching = @(gh api --paginate "repos/$env:RELEASE_REPOSITORY/git/matching-refs/tags/$encodedTag?per_page=100")
+          if ($LASTEXITCODE -ne 0) { throw 'Could not check the release tag.' }
+          $rawRefs = if ($matching.Count -eq 0) { '[]' } else { $matching -join "`n" }
+          $refs = @((($rawRefs | ConvertFrom-Json) | Where-Object { $_.ref -ceq "refs/tags/$env:RELEASE_TAG" }))
+          if ($refs.Count -gt 1) { throw 'Multiple refs resolve to the same release tag.' }
+          if ($refs.Count -eq 0) {
+            if ($env:REF_TYPE -ceq 'tag') { throw 'The pushed release tag is missing.' }
+            $tagRequestFile = Join-Path $env:RUNNER_TEMP 'winmoos-tag-request.json'
+            $tagRequest = @{ ref = "refs/tags/$env:RELEASE_TAG"; sha = $env:GITHUB_SHA }
+            [IO.File]::WriteAllText($tagRequestFile, ($tagRequest | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
+            $createdRaw = @(gh api --method POST "repos/$env:RELEASE_REPOSITORY/git/refs" --input $tagRequestFile)
+            if ($LASTEXITCODE -ne 0) { throw 'Creating the release tag failed.' }
+            $created = ($createdRaw -join "`n") | ConvertFrom-Json
+            if ($created.ref -cne "refs/tags/$env:RELEASE_TAG" -or $created.object.sha -cne $env:GITHUB_SHA) { throw 'GitHub did not return the expected release tag.' }
+            $tagObject = $created.object
+          } else {
+            $tagObject = $refs[0].object
+          }
+          # Resolve annotated tags as well as lightweight tags to the underlying commit.
+          $depth = 0
+          while ($tagObject.type -ceq 'tag') {
+            if (++$depth -gt 10) { throw 'Release tag nesting is too deep.' }
+            $tagInfo = @(gh api "repos/$env:RELEASE_REPOSITORY/git/tags/$($tagObject.sha)")
+            if ($LASTEXITCODE -ne 0) { throw 'Could not resolve annotated tag.' }
+            $tagObject = (($tagInfo -join "`n") | ConvertFrom-Json).object
+          }
+          if ($tagObject.type -cne 'commit' -or $tagObject.sha -cne $env:GITHUB_SHA) { throw 'Release tag does not point at the verified commit.' }
           $request = @{
             tag_name = $env:RELEASE_TAG
             name = "winMoos $env:RELEASE_VERSION"
@@ -111,7 +224,7 @@ jobs:
           }
           $requestFile = Join-Path $env:RUNNER_TEMP 'winmoos-draft-request.json'
           [IO.File]::WriteAllText($requestFile, ($request | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
-          # POST creates, never PATCH/replace. GitHub rejects a duplicate tag even if a race occurs.
+          # POST creates, never PATCH/replace. GITHUB_TOKEN-created tags do not re-trigger this workflow.
           $response = gh api --method POST "repos/$env:RELEASE_REPOSITORY/releases" --input $requestFile
           if ($LASTEXITCODE -ne 0) { throw 'Creating the new draft failed.' }
           $release = ($response -join "`n") | ConvertFrom-Json

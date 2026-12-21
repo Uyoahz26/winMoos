@@ -23,6 +23,19 @@ $version = Get-LiteralValue 'package' 'version'
 $number = '(?:0|[1-9][0-9]*)'
 $identifier = '(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)'
 if ($version -cnotmatch "^$number\.$number\.$number(?:-$identifier(?:\.$identifier)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$") { throw 'Invalid package SemVer.' }
+$lock = Get-Content -LiteralPath (Join-Path $root 'Cargo.lock') -Raw -Encoding UTF8
+$lockVersions = @()
+foreach ($entry in [regex]::Matches($lock, '(?ms)^\[\[package\]\]\s*\r?\n(?<body>.*?)(?=^\[\[package\]\]|\z)')) {
+    $body = $entry.Groups['body'].Value
+    $entryName = [regex]::Match($body, '(?m)^name\s*=\s*"(?<value>[^"\\\r\n]*)"\s*\r?$')
+    if ($entryName.Success -and $entryName.Groups['value'].Value -ceq $name) {
+        $entryVersion = [regex]::Match($body, '(?m)^version\s*=\s*"(?<value>[^"\\\r\n]*)"\s*\r?$')
+        if (-not $entryVersion.Success) { throw 'Cargo.lock winmoos entry is missing a literal version.' }
+        $lockVersions += $entryVersion.Groups['value'].Value
+    }
+}
+if ($lockVersions.Count -ne 1) { throw 'Cargo.lock must contain exactly one winmoos package entry.' }
+if ($lockVersions[0] -cne $version) { throw 'Cargo.lock winmoos version must equal Cargo.toml package.version.' }
 $repository = Get-LiteralValue 'package.metadata.winmoos' 'github-repository'
 if ($repository) {
     $parts = $repository.Split('/')

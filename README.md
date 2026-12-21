@@ -1,5 +1,7 @@
 # winMoos
 
+**简体中文** | [English](README.en.md)
+
 让普通鼠标滚轮更顺滑：慢滚细腻可控，快滚自动加速。
 
 Windows 10 / 11 x64，开源（MIT）。无驱动、不默认提权；只有手动检查更新或打开项目 / 发布页时才访问 GitHub。
@@ -156,13 +158,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\package.ps1
 winMoos-<version>-windows-x64.zip
   winMoos.exe
   README.md
+  README.en.md
   CHANGELOG.md
   LICENSE
   THIRD-PARTY-LICENSES.html
 SHA256SUMS.txt                 # 对最终 zip 的 SHA-256
 ```
 
-应用版本以 `Cargo.toml` 的 `package.version` 为准，采用 SemVer，使用 `-rc.N` 等后缀表示预发布版本；CLI、界面和 Windows 文件版本均由此生成。发布流程与贡献约定见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+应用版本以 `Cargo.toml` 的 `package.version` 为准，采用 SemVer，使用 `-rc.N` 等后缀表示预发布版本；CLI、界面和 Windows 文件版本均由此生成。向 `main` 推送版本变更后，Release 工作流会在完整验证和打包通过后自动创建 `v<version>` tag 及 Draft Release，仍需维护者审阅后手动公开；完整步骤见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
 ## 诊断与测试
 

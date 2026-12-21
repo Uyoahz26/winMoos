@@ -21,7 +21,7 @@ $destination = Join-Path $OutputRoot $metadata.Version
 $zipName = "winMoos-$($metadata.Version)-windows-x64.zip"
 $zipPath = Join-Path $destination $zipName
 $sumsPath = Join-Path $destination 'SHA256SUMS.txt'
-$expectedEntries = @('winMoos.exe', 'README.md', 'CHANGELOG.md', 'LICENSE', 'THIRD-PARTY-LICENSES.html')
+$expectedEntries = @('winMoos.exe', 'README.md', 'README.en.md', 'CHANGELOG.md', 'LICENSE', 'THIRD-PARTY-LICENSES.html')
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 function Assert-X64PE([IO.Stream]$Stream) {
@@ -36,7 +36,7 @@ function Assert-X64PE([IO.Stream]$Stream) {
     } finally { $reader.Dispose() }
 }
 function Get-InputFingerprint {
-    $inputs = @('Cargo.toml', 'Cargo.lock', 'build.rs', 'rust-toolchain.toml', 'about.toml', 'about.hbs', 'README.md', 'CHANGELOG.md', 'LICENSE', '.cargo\config.toml', 'scripts\build.ps1', 'scripts\package.ps1', 'scripts\release-metadata.ps1') | ForEach-Object { Join-Path $root $_ }
+    $inputs = @('Cargo.toml', 'Cargo.lock', 'build.rs', 'rust-toolchain.toml', 'about.toml', 'about.hbs', 'README.md', 'README.en.md', 'CHANGELOG.md', 'LICENSE', '.cargo\config.toml', 'scripts\build.ps1', 'scripts\package.ps1', 'scripts\release-metadata.ps1') | ForEach-Object { Join-Path $root $_ }
     $inputs += @(Get-ChildItem -LiteralPath (Join-Path $root 'src'), (Join-Path $root 'assets') -Recurse -File | Where-Object { $_.FullName -notmatch '[\\/]screenshots[\\/]' } | ForEach-Object { $_.FullName })
     return (($inputs | Sort-Object | ForEach-Object { (Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash }) -join ':')
 }
@@ -48,7 +48,7 @@ function Assert-Package {
     $zip = [IO.Compression.ZipFile]::OpenRead($zipPath)
     try {
         $names = @($zip.Entries | ForEach-Object { $_.FullName })
-        if ($names.Count -ne $expectedEntries.Count -or @(Compare-Object -CaseSensitive $expectedEntries $names).Count -ne 0 -or @($names | Select-Object -Unique).Count -ne $names.Count) { throw 'ZIP must have exactly the five expected root files.' }
+        if ($names.Count -ne $expectedEntries.Count -or @(Compare-Object -CaseSensitive $expectedEntries $names).Count -ne 0 -or @($names | Select-Object -Unique).Count -ne $names.Count) { throw 'ZIP must have exactly the six expected root files.' }
         foreach ($entry in $zip.Entries) {
             if ($entry.Length -lt 1 -or $entry.Length -gt 100MB) { throw "Invalid entry size: $($entry.FullName)" }
             $stream = $entry.Open()
@@ -170,7 +170,7 @@ try {
     [IO.File]::WriteAllText($htmlPath, $html.Replace($marker, $fontHtml), (New-Object Text.UTF8Encoding($false)))
     if ((Get-InputFingerprint) -cne $inputFingerprint) { throw 'Release inputs changed during verification; refusing to package a mixed/stale build. Use a fresh isolated output root after reviewing changes.' }
     Copy-Item -LiteralPath $exe -Destination (Join-Path $stage 'winMoos.exe')
-    foreach ($doc in @('README.md', 'CHANGELOG.md', 'LICENSE')) { Copy-Item -LiteralPath (Join-Path $root $doc) -Destination (Join-Path $stage $doc) }
+    foreach ($doc in @('README.md', 'README.en.md', 'CHANGELOG.md', 'LICENSE')) { Copy-Item -LiteralPath (Join-Path $root $doc) -Destination (Join-Path $stage $doc) }
     [IO.Compression.ZipFile]::CreateFromDirectory($stage, $zipPath, [IO.Compression.CompressionLevel]::Optimal, $false)
     $hash = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
     [IO.File]::WriteAllText($sumsPath, "$hash  $zipName`n", (New-Object Text.UTF8Encoding($false)))

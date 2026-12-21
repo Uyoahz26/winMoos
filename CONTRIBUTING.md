@@ -41,7 +41,7 @@ PR 中写明实际执行的命令、结果和未执行项，不把模拟结果�
 4. 解压检查包内固定 `winMoos.exe`、README、CHANGELOG、LICENSE、`THIRD-PARTY-LICENSES.html`，人工核对许可和嵌入字体通知。复算 `SHA256SUMS.txt` 中最终 zip 的哈希，确认无配置、诊断数据或本机信息。
 5. 获得发布授权后，维护者创建与 Cargo 版本对应的 `v<version>` tag；工作流只生成 Draft Release，预发布标签应标为 prerelease。检查资产、版本、说明及升级路径后，维护者手动公开。未授权不创建 tag、推送或发布；不静默替换已公开资产。
 
-工作流本地静态检查不等于 GitHub 执行通过；仓库未确定时，线上 CI、更新检查和真实 Draft Release 验证均需后续完成。
+工作流本地静态检查不等于 GitHub 执行通过；线上 CI、真实仓库的更新检查和真实 Draft Release 验证均需后续完成。
 
 ### 首次公开检查表
 

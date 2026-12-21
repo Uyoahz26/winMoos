@@ -4,7 +4,7 @@
 
 Windows 10 / 11 x64，开源（MIT）。无驱动、不默认提权；只有手动检查更新或打开项目 / 发布页时才访问 GitHub。
 
-> **早期预览版**：当前版本为 `0.1.0`，尚未完成真实鼠标、多应用和长时间运行验收，不作为稳定版承诺。官方 GitHub 仓库地址尚未确定，暂不提供下载链接或状态徽章；可先自行构建。发布流程就绪不等于已经公开发布。
+> **早期预览版**：当前版本为 `0.1.0`，尚未完成真实鼠标、多应用和长时间运行验收，不作为稳定版承诺。官方仓库为 [Uyoahz26/winMoos](https://github.com/Uyoahz26/winMoos)，目前尚无公开 Release，可先自行构建。发布流程就绪不等于已经公开发布。
 
 | 浅色主题 | 深色主题 |
 |---|---|
@@ -40,7 +40,7 @@ Windows 10 / 11 x64，开源（MIT）。无驱动、不默认提权；只有手�
 2. **关闭所有设置窗口及其进程，再从托盘退出后台**，或运行旧 exe 的 `--shutdown`。关闭设置不等于退出后台；`--shutdown` 成功只表示退出请求已接收，**不等于后台进程已结束**。在任务管理器中确认所有 winMoos 进程都已退出后再替换文件。
 3. 将新包完整解压到原固定目录，替换 `winMoos.exe` 及随附文档 / 许可证；不要删除 `%APPDATA%\winMoos`。启动并在设置页核对版本，确认原配置保留。
 
-SHA-256 只能核对文件一致性，**不能替代发布者身份验证或代码签名**。当前仓库地址未确定，不要把第三方同名下载页视为官方入口。
+SHA-256 只能核对文件一致性，**不能替代发布者身份验证或代码签名**。官方仓库为 [Uyoahz26/winMoos](https://github.com/Uyoahz26/winMoos)，不要把第三方同名下载页视为官方入口。
 
 若移动程序目录，请在新位置启动后先关闭「开机自动启动」并「应用」，再打开并「应用」，以重写路径；仅应用原本已开启的状态不保证修正自启动路径。
 
@@ -67,14 +67,14 @@ SHA-256 只能核对文件一致性，**不能替代发布者身份验证或代�
 
 ### 版本与更新
 
-设置页末尾显示当前版本。**当前构建尚未配置官方发布仓库，检查更新和项目链接禁用，不会发起联网请求。** 维护者确认真实仓库后，在 `Cargo.toml` 填写并重新构建：
+设置页末尾显示当前版本。构建时通过 `Cargo.toml` 固定官方仓库为 `Uyoahz26/winMoos`：
 
 ```toml
 [package.metadata.winmoos]
-github-repository = "" # 确定后填写真实的 owner/repo；留空禁用
+github-repository = "Uyoahz26/winMoos" # 留空则禁用更新检查与项目链接
 ```
 
-配置后，只有点击「检查更新」才会请求该固定仓库的 GitHub Releases API；启动、常驻后台和界面刷新均不检查。只比较正式稳定版本，跳过 draft / prerelease，尚无正式版本时明确提示。程序不使用 GitHub token、不发送配置或输入记录；GitHub 仍会收到正常网络请求信息（如来源 IP）。
+只有点击「检查更新」才会请求该固定仓库的 GitHub Releases API；启动、常驻后台和界面刷新均不检查。只比较正式稳定版本，跳过 draft / prerelease，尚无正式版本时明确提示。程序不使用 GitHub token、不发送配置或输入记录；GitHub 仍会收到正常网络请求信息（如来源 IP）。
 
 发现新版本后，由你点击打开官方 Release 页面，再手动下载并按上述步骤退出、替换。**不自动打开网页、不后台轮询、不自动下载、安装或执行任何更新文件。** 点击项目或发布页链接会启动浏览器，浏览器的网络行为由其自身控制。离线、限流和检查失败不影响本地滚轮功能。
 
@@ -173,7 +173,7 @@ SHA256SUMS.txt                 # 对最终 zip 的 SHA-256
 
 `Cargo.toml` 的 `package.version` 是唯一手工维护的应用版本来源；CLI、界面和 Windows 文件版本从中生成。采用 SemVer，预发布版本用 `-rc.N` 等后缀；当前 `0.1.0` 的预览定位不代表已经发布。变更先记入 [CHANGELOG.md](CHANGELOG.md) 的 Unreleased，发布前归入对应版本并说明兼容性变化。
 
-GitHub 工作流约定：push / PR 执行验证；推送 `v*` tag 时核对 tag、Cargo 版本、CHANGELOG 和真实仓库元数据，重新验证、打包并只创建 **Draft Release**。预发布标签标为 prerelease，维护者审阅资产及说明后才手动公开，不自动发布稳定版。首次公开检查表见 [CONTRIBUTING.md](CONTRIBUTING.md)。**尚未在 GitHub 托管 runner 上执行或创建真实 Release**，本地验证不能替代线上验收。
+GitHub 工作流约定：push / PR 执行验证；推送 `v*` tag 时核对 tag、Cargo 版本、CHANGELOG 和真实仓库元数据，重新验证、打包并只创建 **Draft Release**。预发布标签标为 prerelease，维护者审阅资产及说明后才手动公开，不自动发布稳定版。首次公开检查表见 [CONTRIBUTING.md](CONTRIBUTING.md)。GitHub Actions 的验证结果以仓库 Actions 页面为准；**Draft Release 工作流尚未在真实 tag 上执行，也尚未公开 Release**，本地验证不能替代线上验收。
 
 ## 诊断与验证
 

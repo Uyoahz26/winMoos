@@ -4,10 +4,11 @@ version = "0.1.0"
 edition = "2021"
 description = "Smooth, adaptive mouse-wheel scrolling for Windows"
 license = "MIT"
+repository = "https://github.com/Uyoahz26/winMoos"
 publish = false
 
 [package.metadata.winmoos]
-github-repository = ""
+github-repository = "Uyoahz26/winMoos"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

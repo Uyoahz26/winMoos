@@ -32,7 +32,7 @@ jobs:
       prerelease: ${{ steps.metadata.outputs.prerelease }}
       notes_base64: ${{ steps.metadata.outputs.notes_base64 }}
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2, verified via official API
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4.2.2, verified via official API
         with:
           persist-credentials: false
       - name: Validate version, lockfile, changelog and tag state
@@ -117,7 +117,7 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2, verified via official API
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4.2.2, verified via official API
         with:
           persist-credentials: false
       - name: Test packaging contracts without Cargo or GUI

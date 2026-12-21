@@ -1,4 +1,4 @@
-//! Settings window. One quiet column, one accent colour, explicit Apply.
+//! Settings window. Inset setting groups, a shared visual rhythm, explicit Apply.
 //!
 //! The window runs in its own process: closing it never stops the engine, and
 //! its GPU/UI resources are released with the process. Nothing here polls the
@@ -22,9 +22,19 @@ use crate::update::{self, CheckOutcome, UpdateError};
 const MAX_EXCLUSION_BYTES: usize = 64 * 1024;
 const MAX_EXCLUSIONS: usize = 128;
 const MAX_EXCLUSION_CHARS: usize = 260;
-const COLUMN_WIDTH: f32 = 600.0;
-const LABEL_WIDTH: f32 = 84.0;
-const VALUE_WIDTH: f32 = 78.0;
+const COLUMN_WIDTH: f32 = 672.0;
+const LABEL_WIDTH: f32 = 96.0;
+const VALUE_WIDTH: f32 = 82.0;
+const CONTROL_HEIGHT: f32 = 28.0;
+const ROW_HEIGHT: f32 = 36.0;
+const GROUP_GAP: f32 = 16.0;
+const CARD_RADIUS: u8 = 12;
+const TUNING_GAP: f32 = 18.0;
+const TUNING_MIN_WIDTH: f32 = 304.0;
+const CHART_MIN_WIDTH: f32 = 216.0;
+const CONTROL_RADIUS: u8 = 6;
+const BODY_SIZE: f32 = 14.0;
+const SMALL_SIZE: f32 = 12.0;
 const PRESETS: [(&str, &str, &str); 3] = [
     ("reading", "细腻", "过渡柔和，关闭加速，适合逐段阅读"),
     ("balanced", "平衡", "轻快与平滑恰到好处"),
@@ -68,9 +78,12 @@ struct Palette {
     text: Color32,
     muted: Color32,
     accent: Color32,
+    accent_soft: Color32,
     on_accent: Color32,
+    plot_bg: Color32,
+    plot_fill: Color32,
     danger: Color32,
-    knob: Color32,
+    danger_soft: Color32,
     /// Unfilled slider rail. Slightly stronger than `surface` so the rail reads
     /// at the same weight as its accent-filled part.
     track: Color32,
@@ -80,31 +93,37 @@ impl Palette {
     fn new(dark: bool) -> Self {
         if dark {
             Self {
-                bg: Color32::from_rgb(0x14, 0x17, 0x1A),
-                surface: Color32::from_rgb(0x1E, 0x22, 0x26),
-                hover: Color32::from_rgb(0x26, 0x2B, 0x30),
-                hairline: Color32::from_rgb(0x2C, 0x31, 0x37),
-                text: Color32::from_rgb(0xE7, 0xEA, 0xED),
-                muted: Color32::from_rgb(0x98, 0xA1, 0xAA),
-                accent: Color32::from_rgb(0x3D, 0xD6, 0xBD),
-                on_accent: Color32::from_rgb(0x06, 0x21, 0x1D),
-                danger: Color32::from_rgb(0xF0, 0x93, 0x8F),
-                knob: Color32::from_rgb(0xFF, 0xFF, 0xFF),
-                track: Color32::from_rgb(0x30, 0x36, 0x3C),
+                bg: Color32::from_rgb(0x13, 0x17, 0x1B),
+                surface: Color32::from_rgb(0x1D, 0x23, 0x29),
+                hover: Color32::from_rgb(0x28, 0x31, 0x38),
+                hairline: Color32::from_rgb(0x32, 0x3B, 0x43),
+                text: Color32::from_rgb(0xE6, 0xED, 0xEF),
+                muted: Color32::from_rgb(0xA5, 0xB3, 0xBA),
+                accent: Color32::from_rgb(0x6A, 0xDC, 0xC6),
+                accent_soft: Color32::from_rgb(0x21, 0x40, 0x3E),
+                on_accent: Color32::from_rgb(0x10, 0x2D, 0x2B),
+                plot_bg: Color32::from_rgb(0x17, 0x21, 0x26),
+                plot_fill: Color32::from_rgba_unmultiplied(0x57, 0xD5, 0xBD, 36),
+                danger: Color32::from_rgb(0xFF, 0xAB, 0xA8),
+                danger_soft: Color32::from_rgb(0x3D, 0x29, 0x31),
+                track: Color32::from_rgb(0x42, 0x4B, 0x5B),
             }
         } else {
             Self {
-                bg: Color32::from_rgb(0xFA, 0xFA, 0xF8),
-                surface: Color32::from_rgb(0xF0, 0xF0, 0xEC),
-                hover: Color32::from_rgb(0xE6, 0xE6, 0xE1),
-                hairline: Color32::from_rgb(0xE3, 0xE3, 0xDE),
-                text: Color32::from_rgb(0x1C, 0x20, 0x24),
-                muted: Color32::from_rgb(0x6F, 0x77, 0x80),
-                accent: Color32::from_rgb(0x0B, 0x7A, 0x6C),
-                on_accent: Color32::from_rgb(0xFF, 0xFF, 0xFF),
-                danger: Color32::from_rgb(0xB4, 0x42, 0x3E),
-                knob: Color32::from_rgb(0xFF, 0xFF, 0xFF),
-                track: Color32::from_rgb(0xDD, 0xDD, 0xD7),
+                bg: Color32::from_rgb(0xF0, 0xF4, 0xF4),
+                surface: Color32::from_rgb(0xFE, 0xFF, 0xFF),
+                hover: Color32::from_rgb(0xE5, 0xEE, 0xED),
+                hairline: Color32::from_rgb(0xD7, 0xE1, 0xE0),
+                text: Color32::from_rgb(0x1B, 0x2A, 0x30),
+                muted: Color32::from_rgb(0x55, 0x68, 0x70),
+                accent: Color32::from_rgb(0x00, 0x70, 0x62),
+                accent_soft: Color32::from_rgb(0xDE, 0xF2, 0xED),
+                on_accent: Color32::WHITE,
+                plot_bg: Color32::from_rgb(0xF0, 0xF7, 0xF6),
+                plot_fill: Color32::from_rgba_unmultiplied(0x14, 0x9C, 0x82, 31),
+                danger: Color32::from_rgb(0xB1, 0x3E, 0x46),
+                danger_soft: Color32::from_rgb(0xFF, 0xEF, 0xF0),
+                track: Color32::from_rgb(0xCC, 0xD4, 0xE1),
             }
         }
     }
@@ -402,19 +421,18 @@ impl SettingsApp {
         visuals.override_text_color = Some(p.text);
         visuals.panel_fill = p.bg;
         visuals.window_fill = p.bg;
-        visuals.extreme_bg_color = p.surface;
-        visuals.faint_bg_color = p.surface;
+        visuals.extreme_bg_color = p.bg;
+        visuals.faint_bg_color = p.bg;
         visuals.hyperlink_color = p.accent;
-        // Also the slider's trailing fill, so it uses the accent.
-        visuals.selection.bg_fill = p.accent;
-        visuals.selection.stroke = Stroke::new(1.0_f32, p.on_accent);
+        visuals.selection.bg_fill = p.accent_soft;
+        visuals.selection.stroke = Stroke::new(1.0_f32, p.accent);
         visuals.slider_trailing_fill = true;
         visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, p.hairline);
         visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, p.muted);
-        visuals.widgets.noninteractive.weak_bg_fill = p.bg;
-        visuals.widgets.noninteractive.bg_fill = p.bg;
-        visuals.widgets.inactive.weak_bg_fill = p.surface;
-        visuals.widgets.inactive.bg_fill = p.track;
+        visuals.widgets.noninteractive.weak_bg_fill = p.surface;
+        visuals.widgets.noninteractive.bg_fill = p.surface;
+        visuals.widgets.inactive.weak_bg_fill = p.bg;
+        visuals.widgets.inactive.bg_fill = p.surface;
         visuals.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, p.hairline);
         visuals.widgets.inactive.fg_stroke = Stroke::new(1.0_f32, p.text);
         visuals.widgets.hovered.weak_bg_fill = p.hover;
@@ -435,10 +453,11 @@ impl SettingsApp {
         ctx.set_theme(theme);
         ctx.set_visuals_of(theme, visuals);
         ctx.style_mut_of(theme, |style| {
-            style.spacing.item_spacing = Vec2::new(8.0, 6.0);
-            style.spacing.button_padding = Vec2::new(14.0, 7.0);
-            style.spacing.interact_size.y = 28.0;
+            style.spacing.item_spacing = Vec2::new(10.0, 0.0);
+            style.spacing.button_padding = Vec2::new(12.0, 5.0);
+            style.spacing.interact_size.y = CONTROL_HEIGHT;
             style.spacing.slider_rail_height = 3.0;
+            style.spacing.scroll.bar_width = 5.0;
             style.interaction.resize_grab_radius_side = 6.0;
             style.interaction.resize_grab_radius_corner = 6.0;
             style
@@ -446,7 +465,7 @@ impl SettingsApp {
                 .insert(egui::TextStyle::Heading, FontId::proportional(20.0));
             style
                 .text_styles
-                .insert(egui::TextStyle::Body, FontId::proportional(14.0));
+                .insert(egui::TextStyle::Body, FontId::proportional(BODY_SIZE));
             style
                 .text_styles
                 .insert(egui::TextStyle::Button, FontId::proportional(13.5));
@@ -462,7 +481,7 @@ impl SettingsApp {
                 &mut style.visuals.widgets.hovered,
                 &mut style.visuals.widgets.active,
             ] {
-                widget.corner_radius = egui::CornerRadius::same(6);
+                widget.corner_radius = egui::CornerRadius::same(CONTROL_RADIUS);
             }
         });
         ctx.send_viewport_cmd(egui::ViewportCommand::SetTheme(if dark {
@@ -473,65 +492,98 @@ impl SettingsApp {
         self.applied_dark = Some(dark);
     }
 
-    fn status(&self, p: Palette) -> (Color32, String) {
+    fn status(&self, p: Palette) -> (Color32, &'static str, &'static str) {
         match &self.stats {
-            None => (p.danger, "后台未连接 · 请先启动 winMoos".into()),
-            Some(stats) if !stats.running => (p.danger, "后台异常 · 滚轮已恢复原生".into()),
-            Some(_) if !self.saved.enabled => (p.muted, "已暂停 · 滚轮保持原生".into()),
+            None => (p.danger, "后台未连接", "请先启动 winMoos"),
+            Some(stats) if !stats.running => (p.danger, "后台异常", "滚轮已恢复原生"),
+            Some(_) if !self.saved.enabled => (p.muted, "已暂停", "滚轮保持原生"),
             Some(stats) if !stats.hotkey_registered => {
-                (p.accent, "运行中 · 快捷键被占用，请用托盘菜单".into())
+                (p.accent, "运行中", "快捷键被占用，请用托盘菜单")
             }
-            Some(_) => (p.accent, "运行中 · Ctrl+Alt+S 可随时暂停".into()),
+            Some(_) => (p.accent, "运行中", "Ctrl+Alt+S 可暂停"),
         }
     }
 
-    fn footer_text(&self, p: Palette) -> (String, Color32) {
+    fn footer_text(&self, p: Palette) -> (&str, Color32) {
         if let Some(notice) = &self.notice {
             let color = match notice.kind {
                 NoticeKind::Success => p.accent,
                 NoticeKind::Info => p.muted,
                 NoticeKind::Error => p.danger,
             };
-            return (notice.text.clone(), color);
+            return (&notice.text, color);
         }
         if self.is_dirty() {
-            ("有未应用的修改".into(), p.muted)
+            ("有未应用的修改", p.accent)
         } else {
-            ("设置已生效".into(), p.muted)
+            ("无待应用的修改", p.muted)
         }
     }
 
     fn header(&mut self, ui: &mut egui::Ui, p: Palette) {
+        const ENGINE_WIDTH: f32 = 244.0;
+        let brand_width = ui.available_width() - ENGINE_WIDTH - ui.spacing().item_spacing.x;
         ui.horizontal(|ui| {
-            let (rect, _) = ui.allocate_exact_size(Vec2::splat(40.0), egui::Sense::hover());
-            paint_mark(ui, rect);
-            ui.add_space(12.0);
+            ui.allocate_ui_with_layout(
+                Vec2::new(brand_width, 0.0),
+                egui::Layout::left_to_right(egui::Align::Center),
+                |ui| {
+                    ui.set_width(brand_width);
+                    let (rect, _) = ui.allocate_exact_size(Vec2::splat(44.0), egui::Sense::hover());
+                    paint_mark(ui, rect);
+                    ui.vertical(|ui| {
+                        ui.label(RichText::new("winMoos").size(24.0).strong().color(p.text));
+                        ui.label(
+                            RichText::new("Windows 滚轮平滑工具")
+                                .size(13.0)
+                                .color(p.muted),
+                        );
+                    });
+                },
+            );
             ui.vertical(|ui| {
-                ui.add_space(1.0);
-                ui.label(RichText::new("winMoos").size(20.0).strong().color(p.text));
-                ui.label(
-                    RichText::new("平滑滚轮 · 速度加速")
-                        .size(12.5)
-                        .color(p.muted),
-                );
+                egui::Frame::new()
+                    .fill(p.surface)
+                    .stroke(Stroke::new(1.0_f32, p.hairline))
+                    .corner_radius(CARD_RADIUS)
+                    .inner_margin(egui::Margin::symmetric(12, 8))
+                    .show(ui, |ui| {
+                        ui.set_width(ENGINE_WIDTH - 26.0);
+                        let (dot, state, detail) = self.status(p);
+                        setting_row(ui, p, "启用平滑", "", |ui| {
+                            switch(ui, p, &mut self.draft.enabled)
+                        });
+                        let pending = self.draft.enabled != self.saved.enabled;
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 5.0;
+                            let (rect, _) =
+                                ui.allocate_exact_size(Vec2::splat(8.0), egui::Sense::hover());
+                            ui.painter().circle_filled(rect.center(), 3.0, dot);
+                            ui.label(RichText::new(state).size(SMALL_SIZE).color(dot));
+                            let text = if pending {
+                                "开关改动待应用"
+                            } else {
+                                detail
+                            };
+                            let color = if pending { p.accent } else { p.muted };
+                            ui.add(
+                                egui::Label::new(
+                                    RichText::new(format!("· {text}"))
+                                        .size(SMALL_SIZE)
+                                        .color(color),
+                                )
+                                .truncate(),
+                            );
+                        })
+                        .response
+                        .on_hover_text(format!("{state} · {detail}"));
+                    });
             });
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                switch(ui, p, &mut self.draft.enabled);
-                ui.add_space(10.0);
-                ui.label(RichText::new("启用平滑").size(13.5).color(p.text));
-            });
-        });
-        ui.add_space(10.0);
-        let (dot, text) = self.status(p);
-        ui.horizontal(|ui| {
-            let (rect, _) = ui.allocate_exact_size(Vec2::new(8.0, 8.0), egui::Sense::hover());
-            ui.painter().circle_filled(rect.center(), 3.5, dot);
-            ui.label(RichText::new(text).size(12.5).color(p.muted));
         });
         if !self.font_available {
             ui.label(
                 RichText::new("未找到中文字体，界面文字可能显示异常")
-                    .size(12.0)
+                    .size(SMALL_SIZE)
                     .color(p.danger),
             );
         }
@@ -546,9 +598,10 @@ impl SettingsApp {
             .take(240)
             .collect();
         egui::Frame::new()
-            .fill(p.surface)
-            .corner_radius(8)
-            .inner_margin(12)
+            .fill(p.danger_soft)
+            .stroke(Stroke::new(1.0_f32, p.danger.gamma_multiply(0.3)))
+            .corner_radius(CARD_RADIUS)
+            .inner_margin(16)
             .show(ui, |ui| {
                 ui.label(
                     RichText::new("配置文件无法读取，原文件已保护")
@@ -568,20 +621,81 @@ impl SettingsApp {
     }
 
     fn feel_section(&mut self, ui: &mut egui::Ui, p: Palette) {
-        section_label(ui, p, "预设");
-        let mut selected = self.preset_index().unwrap_or(usize::MAX);
-        let width = ui.available_width();
-        if segmented(ui, p, &["细腻", "平衡", "快速"], &mut selected, width) {
-            self.preset(selected);
-        }
-        ui.add_space(4.0);
-        let description = match self.preset_index() {
-            Some(index) => PRESETS[index].2,
-            None => "自定义手感",
-        };
-        ui.label(RichText::new(description).size(12.0).color(p.muted));
+        settings_card(ui, p, |ui| {
+            let preset_width = 246.0;
+            let width = ui.available_width();
+            let paired = width >= TUNING_MIN_WIDTH + TUNING_GAP + CHART_MIN_WIDTH;
+            let mut selected = self.preset_index().unwrap_or(usize::MAX);
+            let heading = |ui: &mut egui::Ui, index: usize| {
+                ui.label(RichText::new("滚动手感").size(22.0).strong().color(p.text));
+                ui.add_space(4.0);
+                let description = PRESETS
+                    .get(index)
+                    .map_or("自定义 · 当前参数与预设不同", |preset| {
+                        preset.2
+                    });
+                ui.add(
+                    egui::Label::new(RichText::new(description).size(13.0).color(p.muted)).wrap(),
+                );
+            };
+            let labels = PRESETS.map(|(_, label, _)| label);
+            let changed = if paired {
+                ui.horizontal(|ui| {
+                    let heading_width = width - preset_width - ui.spacing().item_spacing.x;
+                    ui.allocate_ui_with_layout(
+                        Vec2::new(heading_width, 0.0),
+                        egui::Layout::top_down(egui::Align::Min),
+                        |ui| {
+                            ui.set_width(heading_width);
+                            heading(ui, selected);
+                        },
+                    );
+                    segmented(ui, p, &labels, &mut selected, preset_width)
+                })
+                .inner
+            } else {
+                heading(ui, selected);
+                ui.add_space(10.0);
+                segmented(ui, p, &labels, &mut selected, preset_width)
+            };
+            if changed {
+                self.preset(selected);
+            }
+            ui.add_space(14.0);
+            row_separator(ui, p);
+            ui.add_space(14.0);
+            if paired {
+                let tuning_width =
+                    (width * 0.55).clamp(TUNING_MIN_WIDTH, width - TUNING_GAP - CHART_MIN_WIDTH);
+                ui.horizontal_top(|ui| {
+                    ui.spacing_mut().item_spacing.x = TUNING_GAP;
+                    ui.allocate_ui_with_layout(
+                        Vec2::new(tuning_width, 0.0),
+                        egui::Layout::top_down(egui::Align::Min),
+                        |ui| self.tuning_controls(ui, p),
+                    );
+                    ui.allocate_ui_with_layout(
+                        Vec2::new(width - tuning_width - TUNING_GAP, 0.0),
+                        egui::Layout::top_down(egui::Align::Min),
+                        |ui| curve_chart(ui, p, &self.draft),
+                    );
+                });
+            } else {
+                self.tuning_controls(ui, p);
+                ui.add_space(12.0);
+                curve_chart(ui, p, &self.draft);
+            }
+        });
+    }
 
-        ui.add_space(12.0);
+    fn tuning_controls(&mut self, ui: &mut egui::Ui, p: Palette) {
+        ui.label(
+            RichText::new("基础手感")
+                .size(SMALL_SIZE)
+                .strong()
+                .color(p.muted),
+        );
+        ui.add_space(5.0);
         slider_row(
             ui,
             p,
@@ -602,6 +716,9 @@ impl SettingsApp {
             2,
             0.01,
         );
+        ui.add_space(8.0);
+        row_separator(ui, p);
+        ui.add_space(5.0);
         setting_row(ui, p, "速度加速", "", |ui| {
             switch(ui, p, &mut self.draft.accel_enabled)
         });
@@ -617,42 +734,38 @@ impl SettingsApp {
                 0.01,
             );
         });
-        ui.add_space(8.0);
-        curve_chart(ui, p, &self.draft);
-        ui.add_space(4.0);
-        ui.label(
-            RichText::new("横轴：滚轮速度　纵轴：每格滚动的距离")
-                .size(12.0)
-                .color(p.muted),
-        );
     }
 
     fn general_section(&mut self, ui: &mut egui::Ui, p: Palette) {
         section_label(ui, p, "通用");
-        setting_row(
-            ui,
-            p,
-            "横向滚动",
-            "处理左右倾斜滚轮和横向滚轮",
-            |ui| switch(ui, p, &mut self.draft.horizontal),
-        );
-        setting_row(ui, p, "开机自动启动", "", |ui| {
-            switch(ui, p, &mut self.draft.autostart)
-        });
-        setting_row(ui, p, "外观", "", |ui| {
-            let mut choice = if self.draft.follow_system {
-                0
-            } else if self.draft.dark_mode {
-                2
-            } else {
-                1
-            };
-            let changed = segmented(ui, p, &["跟随系统", "浅色", "深色"], &mut choice, 252.0);
-            if changed {
-                self.draft.follow_system = choice == 0;
-                self.draft.dark_mode = choice == 2;
-            }
-            changed
+        settings_card(ui, p, |ui| {
+            setting_row(
+                ui,
+                p,
+                "横向滚动",
+                "处理左右倾斜滚轮和横向滚轮",
+                |ui| switch(ui, p, &mut self.draft.horizontal),
+            );
+            row_separator(ui, p);
+            setting_row(ui, p, "开机自动启动", "", |ui| {
+                switch(ui, p, &mut self.draft.autostart)
+            });
+            row_separator(ui, p);
+            setting_row_with_width(ui, p, "外观", "", 240.0, |ui| {
+                let mut choice = if self.draft.follow_system {
+                    0
+                } else if self.draft.dark_mode {
+                    2
+                } else {
+                    1
+                };
+                let changed = segmented(ui, p, &["跟随系统", "浅色", "深色"], &mut choice, 240.0);
+                if changed {
+                    self.draft.follow_system = choice == 0;
+                    self.draft.dark_mode = choice == 2;
+                }
+                changed
+            });
         });
     }
 
@@ -663,15 +776,43 @@ impl SettingsApp {
             self.advanced_open = !self.advanced_open;
         }
         let painter = ui.painter();
-        painter.hline(rect.x_range(), rect.top(), Stroke::new(1.0_f32, p.hairline));
+        painter.rect_filled(
+            rect,
+            CARD_RADIUS,
+            if response.hovered() {
+                p.hover
+            } else {
+                p.surface
+            },
+        );
+        painter.rect_stroke(
+            rect,
+            CARD_RADIUS,
+            Stroke::new(
+                1.0_f32,
+                if response.has_focus() {
+                    p.accent
+                } else {
+                    p.hairline
+                },
+            ),
+            egui::StrokeKind::Inside,
+        );
         painter.text(
-            egui::pos2(rect.left(), rect.center().y),
+            egui::pos2(rect.left() + 16.0, rect.center().y),
             egui::Align2::LEFT_CENTER,
-            "高级",
-            FontId::proportional(12.0),
+            "高级设置",
+            FontId::proportional(BODY_SIZE),
+            p.text,
+        );
+        painter.text(
+            egui::pos2(rect.right() - 36.0, rect.center().y),
+            egui::Align2::RIGHT_CENTER,
+            "输出节奏、方向与排除应用",
+            FontId::proportional(SMALL_SIZE),
             p.muted,
         );
-        let tip = egui::pos2(rect.right() - 7.0, rect.center().y);
+        let tip = egui::pos2(rect.right() - 18.0, rect.center().y);
         let stroke = Stroke::new(1.5_f32, p.muted);
         let chevron = if self.advanced_open {
             vec![
@@ -693,109 +834,117 @@ impl SettingsApp {
 
         ui.add_space(12.0);
         section_label(ui, p, "输出节奏");
-        slider_row(
-            ui,
-            p,
-            "最小间隔",
-            &mut self.draft.min_interval_ms,
-            1..=32,
-            " ms",
-            0,
-            1.0,
-        );
-        slider_row(
-            ui,
-            p,
-            "最小增量",
-            &mut self.draft.min_delta,
-            1..=120,
-            "",
-            0,
-            1.0,
-        );
-        let mut notches = self.draft.max_pending_units / 120.0;
-        if slider_row(ui, p, "最大积压", &mut notches, 1.0..=50.0, " 格", 0, 0.1) {
-            self.draft.max_pending_units = notches * 120.0;
-        }
-        slider_row(
-            ui,
-            p,
-            "尾巴时长",
-            &mut self.draft.max_tail_ms,
-            50..=1500,
-            " ms",
-            0,
-            5.0,
-        );
-
-        ui.add_space(18.0);
-        section_label(ui, p, "方向与保护");
-        setting_row(
-            ui,
-            p,
-            "反转纵向",
-            "向上滚轮时内容向下移动",
-            |ui| switch(ui, p, &mut self.draft.invert_y),
-        );
-        setting_row(ui, p, "反转横向", "", |ui| {
-            switch(ui, p, &mut self.draft.invert_x)
-        });
-        setting_row(
-            ui,
-            p,
-            "放行精细输入",
-            "非整格的细增量交给应用原生处理，避免触控板被二次平滑",
-            |ui| switch(ui, p, &mut self.draft.bypass_fine_input),
-        );
-
-        ui.add_space(18.0);
-        section_label(ui, p, "排除应用");
-        egui::Frame::new()
-            .fill(p.surface)
-            .corner_radius(8)
-            .stroke(Stroke::new(1.0_f32, p.hairline))
-            .inner_margin(10)
-            .show(ui, |ui| {
-                ui.add(
-                    egui::TextEdit::multiline(&mut self.exclusions)
-                        .desired_rows(4)
-                        .desired_width(f32::INFINITY)
-                        .frame(false)
-                        .hint_text("每行一个，例如 game.exe"),
-                );
-            });
-        ui.add_space(4.0);
-        let count = parse_exclusions(&self.exclusions).map_or(0, |list| list.len());
-        ui.label(
-            RichText::new(format!(
-                "{count} / {MAX_EXCLUSIONS} 个 · 可执行文件名或绝对路径，不支持通配符"
-            ))
-            .size(12.0)
-            .color(if count > MAX_EXCLUSIONS {
-                p.danger
-            } else {
-                p.muted
-            }),
-        );
-        if !self.draft.per_app.is_empty() {
-            ui.add_space(10.0);
-            ui.label(
-                RichText::new("逐应用配置（只读，可在 config.json 中编辑）")
-                    .size(12.0)
-                    .color(p.muted),
+        settings_card(ui, p, |ui| {
+            slider_row(
+                ui,
+                p,
+                "最小间隔",
+                &mut self.draft.min_interval_ms,
+                1..=32,
+                " ms",
+                0,
+                1.0,
             );
-            for (name, app) in &self.draft.per_app {
-                let state = if app.enabled { "启用" } else { "停用" };
-                ui.label(
-                    RichText::new(format!(
-                        "{name} · {state} · 间隔 {} ms · 最小增量 {}",
-                        app.min_interval_ms, app.min_delta
-                    ))
-                    .size(12.0)
-                    .color(p.muted),
-                );
+            slider_row(
+                ui,
+                p,
+                "最小增量",
+                &mut self.draft.min_delta,
+                1..=120,
+                "",
+                0,
+                1.0,
+            );
+            let mut notches = self.draft.max_pending_units / 120.0;
+            if slider_row(ui, p, "最大积压", &mut notches, 1.0..=50.0, " 格", 0, 0.1) {
+                self.draft.max_pending_units = notches * 120.0;
             }
-        }
+            slider_row(
+                ui,
+                p,
+                "尾巴时长",
+                &mut self.draft.max_tail_ms,
+                50..=1500,
+                " ms",
+                0,
+                5.0,
+            );
+        });
+        ui.add_space(GROUP_GAP);
+        section_label(ui, p, "方向与保护");
+        settings_card(ui, p, |ui| {
+            setting_row(
+                ui,
+                p,
+                "反转纵向",
+                "向上滚轮时内容向下移动",
+                |ui| switch(ui, p, &mut self.draft.invert_y),
+            );
+            row_separator(ui, p);
+            setting_row(ui, p, "反转横向", "", |ui| {
+                switch(ui, p, &mut self.draft.invert_x)
+            });
+            setting_row(
+                ui,
+                p,
+                "放行精细输入",
+                "非整格的细增量交给应用原生处理，避免触控板被二次平滑",
+                |ui| switch(ui, p, &mut self.draft.bypass_fine_input),
+            );
+        });
+        ui.add_space(GROUP_GAP);
+        section_label(ui, p, "排除应用");
+        settings_card(ui, p, |ui| {
+            egui::Frame::new()
+                .fill(p.surface)
+                .corner_radius(8)
+                .stroke(Stroke::new(1.0_f32, p.hairline))
+                .inner_margin(10)
+                .show(ui, |ui| {
+                    ui.add(
+                        egui::TextEdit::multiline(&mut self.exclusions)
+                            .desired_rows(4)
+                            .desired_width(f32::INFINITY)
+                            .frame(false)
+                            .hint_text("每行一个，例如 game.exe"),
+                    );
+                });
+            ui.add_space(4.0);
+            let count = parse_exclusions(&self.exclusions).map_or(0, |list| list.len());
+            ui.label(
+                RichText::new(format!(
+                    "{count} / {MAX_EXCLUSIONS} 个 · 可执行文件名或绝对路径，不支持通配符"
+                ))
+                .size(12.0)
+                .color(if count > MAX_EXCLUSIONS {
+                    p.danger
+                } else {
+                    p.muted
+                }),
+            );
+            if !self.draft.per_app.is_empty() {
+                ui.add_space(10.0);
+                ui.label(
+                    RichText::new("逐应用配置（只读，可在 config.json 中编辑）")
+                        .size(12.0)
+                        .color(p.muted),
+                );
+                for (name, app) in &self.draft.per_app {
+                    let state = if app.enabled { "启用" } else { "停用" };
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(format!(
+                                "{name} · {state} · 间隔 {} ms · 最小增量 {}",
+                                app.min_interval_ms, app.min_delta
+                            ))
+                            .size(SMALL_SIZE)
+                            .color(p.muted),
+                        )
+                        .wrap(),
+                    );
+                }
+            }
+        });
     }
 
     fn start_update_check(&mut self, ctx: &egui::Context) {
@@ -849,98 +998,196 @@ impl SettingsApp {
     }
 
     fn version_section(&mut self, ui: &mut egui::Ui, p: Palette) {
-        section_label(ui, p, "版本与更新");
-        let configured = update::is_configured();
-        let checking = self.update_pending.is_some();
-        ui.horizontal(|ui| {
-            ui.label(
-                RichText::new(format!("当前版本 {}", update::CURRENT_VERSION))
-                    .size(13.5)
-                    .color(p.text),
-            );
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui
-                    .add_enabled(
-                        configured && !checking,
-                        egui::Button::new(if checking {
-                            "正在检查…"
-                        } else {
-                            "检查更新"
-                        }),
+        row_separator(ui, p);
+        ui.add_space(4.0);
+        egui::Frame::new()
+            .inner_margin(egui::Margin::symmetric(16, 0))
+            .show(ui, |ui| {
+                let configured = update::is_configured();
+                let checking = self.update_pending.is_some();
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("版本与更新").size(13.0).color(p.text));
+                    ui.label(
+                        RichText::new(format!("v{}", update::CURRENT_VERSION))
+                            .size(SMALL_SIZE)
+                            .color(p.muted),
+                    );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui
+                            .add_enabled(
+                                configured && !checking,
+                                egui::Button::new(if checking {
+                                    "正在检查…"
+                                } else {
+                                    "检查更新"
+                                }),
+                            )
+                            .clicked()
+                        {
+                            self.start_update_check(ui.ctx());
+                        }
+                    });
+                });
+                let (message, color) = if !configured {
+                    (
+                        "此构建尚未配置官方更新仓库，不会发送网络请求".to_owned(),
+                        p.muted,
                     )
-                    .clicked()
-                {
-                    self.start_update_check(ui.ctx());
-                }
-            });
-        });
-        let (message, color) = if !configured {
-            (
-                "此构建尚未配置官方更新仓库，不会发送网络请求".to_owned(),
-                p.muted,
-            )
-        } else if self.update_pending.is_some() {
-            ("正在向 GitHub 查询最新正式稳定版…".to_owned(), p.muted)
-        } else {
-            match &self.update_result {
-                Some(Ok(CheckOutcome::Available(release))) => (
-                    format!("发现新版本 {}，可手动前往官方发布页", release.version),
-                    p.accent,
-                ),
-                Some(Ok(CheckOutcome::UpToDate { latest })) => (
-                    format!("未发现更高的正式稳定版（最新正式版 {latest}）"),
-                    p.muted,
-                ),
-                Some(Ok(CheckOutcome::NoStableRelease)) => (
-                    "尚无可用的公开正式稳定版（或仓库暂不可访问）".to_owned(),
-                    p.muted,
-                ),
-                Some(Ok(CheckOutcome::NotConfigured)) => (
-                    "此构建尚未配置官方更新仓库，不会发送网络请求".to_owned(),
-                    p.muted,
-                ),
-                Some(Err(error)) => (format!("检查更新失败：{error}"), p.danger),
-                None => (
-                    "仅点击时联网检查正式稳定版；不会自动下载或安装".to_owned(),
-                    p.muted,
-                ),
-            }
-        };
-        ui.add(egui::Label::new(RichText::new(message).size(12.0).color(color)).wrap());
-        if configured {
-            ui.horizontal(|ui| {
-                // egui opens these only after a separate, explicit link click.
-                ui.hyperlink_to(
-                    "项目主页",
-                    format!("https://github.com/{}", update::GITHUB_REPOSITORY),
+                } else if self.update_pending.is_some() {
+                    ("正在向 GitHub 查询最新正式稳定版…".to_owned(), p.muted)
+                } else {
+                    match &self.update_result {
+                        Some(Ok(CheckOutcome::Available(release))) => (
+                            format!("发现新版本 {}，可手动前往官方发布页", release.version),
+                            p.accent,
+                        ),
+                        Some(Ok(CheckOutcome::UpToDate { latest })) => (
+                            format!("未发现更高的正式稳定版（最新正式版 {latest}）"),
+                            p.muted,
+                        ),
+                        Some(Ok(CheckOutcome::NoStableRelease)) => (
+                            "尚无可用的公开正式稳定版（或仓库暂不可访问）".to_owned(),
+                            p.muted,
+                        ),
+                        Some(Ok(CheckOutcome::NotConfigured)) => (
+                            "此构建尚未配置官方更新仓库，不会发送网络请求".to_owned(),
+                            p.muted,
+                        ),
+                        Some(Err(error)) => (format!("检查更新失败：{error}"), p.danger),
+                        None => (
+                            "仅点击时联网检查正式稳定版；不会自动下载或安装".to_owned(),
+                            p.muted,
+                        ),
+                    }
+                };
+                ui.add_space(4.0);
+                ui.add(
+                    egui::Label::new(RichText::new(message).size(SMALL_SIZE).color(color)).wrap(),
                 );
-                if let Some(Ok(CheckOutcome::Available(release))) = &self.update_result {
-                    ui.hyperlink_to("打开官方发布页", &release.page_url);
+                if configured {
+                    ui.horizontal(|ui| {
+                        // egui opens these only after a separate, explicit link click.
+                        ui.hyperlink_to(
+                            "项目主页",
+                            format!("https://github.com/{}", update::GITHUB_REPOSITORY),
+                        );
+                        if let Some(Ok(CheckOutcome::Available(release))) = &self.update_result {
+                            ui.hyperlink_to("打开官方发布页", &release.page_url);
+                        }
+                    });
                 }
             });
-        }
     }
 
     fn column(&mut self, ui: &mut egui::Ui, p: Palette) {
-        ui.add_space(24.0);
-        self.header(ui, p);
         if self.load_error.is_some() {
-            ui.add_space(16.0);
             self.load_error_banner(ui, p);
+            ui.add_space(GROUP_GAP);
         }
-        ui.add_space(14.0);
         self.feel_section(ui, p);
-        ui.add_space(14.0);
+        ui.add_space(GROUP_GAP);
         self.general_section(ui, p);
-        ui.add_space(14.0);
+        ui.add_space(GROUP_GAP);
         self.advanced_section(ui, p);
-        ui.add_space(14.0);
+        ui.add_space(GROUP_GAP);
         self.version_section(ui, p);
-        ui.add_space(12.0);
     }
 
-    fn footer(&mut self, ctx: &egui::Context, p: Palette) {
+    fn footer(&mut self, ctx: &egui::Context, p: Palette) -> egui::Rect {
         egui::TopBottomPanel::bottom("footer")
+            .resizable(false)
+            .exact_height(60.0)
+            .frame(
+                egui::Frame::new()
+                    .fill(p.surface)
+                    .inner_margin(egui::Margin::symmetric(24, 12)),
+            )
+            .show(ctx, |ui| {
+                content_column(ui, |ui| {
+                    let rect = ui.max_rect();
+                    ui.painter().hline(
+                        rect.x_range(),
+                        rect.top() - 12.0,
+                        Stroke::new(1.0_f32, p.hairline),
+                    );
+                    ui.horizontal(|ui| {
+                        let status_width = (ui.available_width() - 220.0).max(0.0);
+                        ui.allocate_ui_with_layout(
+                            Vec2::new(status_width, 36.0),
+                            egui::Layout::left_to_right(egui::Align::Center),
+                            |ui| {
+                                ui.set_width(status_width);
+                                let (text, color) = self.footer_text(p);
+                                ui.spacing_mut().item_spacing.x = 6.0;
+                                let (rect, _) =
+                                    ui.allocate_exact_size(Vec2::splat(10.0), egui::Sense::hover());
+                                ui.painter().circle_stroke(
+                                    rect.center(),
+                                    3.0,
+                                    Stroke::new(1.5_f32, color),
+                                );
+                                ui.add(
+                                    egui::Label::new(RichText::new(text).size(13.0).color(color))
+                                        .truncate(),
+                                );
+                            },
+                        )
+                        .response
+                        .on_hover_text(self.footer_text(p).0);
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            let ready = self.is_dirty() && self.load_error.is_none();
+                            let apply = egui::Button::new(
+                                RichText::new("应用设置")
+                                    .size(BODY_SIZE)
+                                    .strong()
+                                    .color(if ready { p.on_accent } else { p.muted }),
+                            )
+                            .fill(if ready { p.accent } else { p.bg })
+                            .stroke(Stroke::new(
+                                1.0_f32,
+                                if ready { p.accent } else { p.hairline },
+                            ))
+                            .corner_radius(CONTROL_RADIUS)
+                            .min_size(Vec2::new(106.0, 36.0));
+                            if ui.add_enabled(ready, apply).clicked() {
+                                self.apply();
+                            }
+                            let reset = egui::Button::new(RichText::new("恢复默认").size(13.0))
+                                .fill(Color32::TRANSPARENT)
+                                .stroke(Stroke::NONE)
+                                .min_size(Vec2::new(84.0, 36.0));
+                            let response = ui.add(reset);
+                            if response.hovered() || response.has_focus() {
+                                ui.painter().rect_stroke(
+                                    response.rect,
+                                    CONTROL_RADIUS,
+                                    Stroke::new(
+                                        1.0_f32,
+                                        if response.has_focus() {
+                                            p.accent
+                                        } else {
+                                            p.hairline
+                                        },
+                                    ),
+                                    egui::StrokeKind::Inside,
+                                );
+                            }
+                            if response.clicked() {
+                                self.restore_defaults();
+                            }
+                        });
+                    });
+                });
+            })
+            .response
+            .rect
+    }
+
+    fn show(&mut self, ctx: &egui::Context) -> WindowLayout {
+        self.apply_theme(ctx);
+        let p = Palette::new(self.resolved_dark());
+        let footer = self.footer(ctx, p);
+        let header = egui::TopBottomPanel::top("header")
             .resizable(false)
             .frame(
                 egui::Frame::new()
@@ -948,48 +1195,32 @@ impl SettingsApp {
                     .inner_margin(egui::Margin::symmetric(24, 12)),
             )
             .show(ctx, |ui| {
-                let rect = ui.max_rect();
-                ui.painter().hline(
-                    rect.x_range(),
-                    rect.top() + 1.0,
-                    Stroke::new(1.0_f32, p.hairline),
-                );
-                ui.horizontal(|ui| {
-                    let left = (ui.available_width() - 190.0).max(120.0);
-                    ui.allocate_ui_with_layout(
-                        Vec2::new(left, 0.0),
-                        egui::Layout::left_to_right(egui::Align::Center),
-                        |ui| {
-                            let (text, color) = self.footer_text(p);
-                            ui.add(
-                                egui::Label::new(RichText::new(text).size(12.5).color(color))
-                                    .wrap(),
-                            );
-                        },
-                    );
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let apply =
-                            egui::Button::new(RichText::new("应用").size(13.5).color(p.on_accent))
-                                .fill(p.accent)
-                                .corner_radius(8)
-                                .min_size(Vec2::new(88.0, 32.0));
-                        if ui
-                            .add_enabled(self.is_dirty() && self.load_error.is_none(), apply)
-                            .clicked()
-                        {
-                            self.apply();
-                        }
-                        ui.add_space(4.0);
-                        let reset =
-                            egui::Button::new(RichText::new("恢复默认").size(13.5).color(p.text))
-                                .frame(false)
-                                .min_size(Vec2::new(88.0, 32.0));
-                        if ui.add(reset).clicked() {
-                            self.restore_defaults();
-                        }
-                    });
-                });
-            });
+                content_column(ui, |ui| self.header(ui, p));
+            })
+            .response
+            .rect;
+        let body = egui::CentralPanel::default()
+            .frame(egui::Frame::new().fill(p.bg).inner_margin(egui::Margin {
+                left: 24,
+                right: 24,
+                top: 8,
+                bottom: 12,
+            }))
+            .show(ctx, |ui| {
+                egui::ScrollArea::vertical()
+                    .id_salt("settings_body")
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        content_column(ui, |ui| self.column(ui, p));
+                    })
+            })
+            .inner;
+        WindowLayout {
+            header,
+            footer,
+            body: body.inner_rect,
+            scroll_offset: body.state.offset.y,
+        }
     }
 }
 
@@ -1001,34 +1232,67 @@ impl eframe::App for SettingsApp {
             // also recover if a worker exits without sending its result.
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
-        self.apply_theme(ctx);
-        let p = Palette::new(self.resolved_dark());
-        self.footer(ctx, p);
-        egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(p.bg))
-            .show(ctx, |ui| {
-                egui::ScrollArea::vertical()
-                    .id_salt("settings_body")
-                    .auto_shrink([false, false])
-                    .show(ui, |ui| {
-                        let width = ui.available_width().min(COLUMN_WIDTH);
-                        let pad = ((ui.available_width() - width) / 2.0).max(0.0);
-                        ui.horizontal_top(|ui| {
-                            ui.add_space(pad);
-                            ui.allocate_ui_with_layout(
-                                Vec2::new(width, 0.0),
-                                egui::Layout::top_down(egui::Align::Min),
-                                |ui| self.column(ui, p),
-                            );
-                        });
-                    });
-            });
+        self.show(ctx);
     }
 }
 
+#[cfg_attr(not(test), allow(dead_code))]
+struct WindowLayout {
+    header: egui::Rect,
+    footer: egui::Rect,
+    body: egui::Rect,
+    scroll_offset: f32,
+}
+
+fn content_column<R>(ui: &mut egui::Ui, content: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let width = ui.available_width().min(COLUMN_WIDTH);
+    let pad = ((ui.available_width() - width) / 2.0).max(0.0);
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        ui.add_space(pad);
+        ui.allocate_ui_with_layout(
+            Vec2::new(width, 0.0),
+            egui::Layout::top_down(egui::Align::Min),
+            |ui| {
+                ui.set_width(width);
+                ui.spacing_mut().item_spacing.x = 10.0;
+                content(ui)
+            },
+        )
+        .inner
+    })
+    .inner
+}
+
+fn settings_card<R>(
+    ui: &mut egui::Ui,
+    p: Palette,
+    content: impl FnOnce(&mut egui::Ui) -> R,
+) -> egui::InnerResponse<R> {
+    egui::Frame::new()
+        .fill(p.surface)
+        .stroke(Stroke::new(1.0_f32, p.hairline))
+        .corner_radius(CARD_RADIUS)
+        .inner_margin(egui::Margin::symmetric(16, 12))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            content(ui)
+        })
+}
+
 fn section_label(ui: &mut egui::Ui, p: Palette, text: &str) {
-    ui.label(RichText::new(text).size(12.0).strong().color(p.muted));
-    ui.add_space(6.0);
+    ui.label(RichText::new(text).size(SMALL_SIZE).strong().color(p.muted));
+    ui.add_space(8.0);
+}
+
+fn row_separator(ui: &mut egui::Ui, p: Palette) {
+    let (rect, _) =
+        ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), egui::Sense::hover());
+    ui.painter().hline(
+        rect.x_range(),
+        rect.center().y,
+        Stroke::new(1.0_f32, p.hairline),
+    );
 }
 
 fn keyboard_activate(ui: &egui::Ui, response: &egui::Response) -> bool {
@@ -1038,29 +1302,48 @@ fn keyboard_activate(ui: &egui::Ui, response: &egui::Response) -> bool {
         })
 }
 
-/// An iOS-style toggle. Clickable, keyboard focusable (Tab, then Space/Enter).
+/// Compact paint, full-height hit target; Tab then Space/Enter also works.
 fn switch(ui: &mut egui::Ui, p: Palette, value: &mut bool) -> bool {
-    let (rect, response) = ui.allocate_exact_size(Vec2::new(38.0, 22.0), egui::Sense::click());
-    let mut changed = false;
+    let response = switch_control(ui, p, value);
+    response.changed()
+}
+
+fn switch_control(ui: &mut egui::Ui, p: Palette, value: &mut bool) -> egui::Response {
+    let (hit_rect, mut response) =
+        ui.allocate_exact_size(Vec2::new(36.0, CONTROL_HEIGHT), egui::Sense::click());
     if response.clicked() || keyboard_activate(ui, &response) {
         *value = !*value;
-        changed = true;
+        response.mark_changed();
     }
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(egui::WidgetType::Checkbox, ui.is_enabled(), *value, "")
+    });
+    let rect = egui::Rect::from_center_size(hit_rect.center(), Vec2::new(34.0, 20.0));
     let progress = ui.ctx().animate_bool(response.id, *value);
-    let track = if *value { p.accent } else { p.hairline };
     let painter = ui.painter();
-    painter.rect_filled(rect, 11, track);
+    painter.rect_filled(
+        rect,
+        10,
+        if *value {
+            p.accent
+        } else if response.hovered() {
+            p.muted
+        } else {
+            p.track
+        },
+    );
     if response.has_focus() {
         painter.rect_stroke(
-            rect.expand(2.0),
+            rect.expand(3.0),
             13,
             Stroke::new(1.5_f32, p.accent),
             egui::StrokeKind::Outside,
         );
     }
-    let x = egui::emath::lerp(rect.left() + 11.0..=rect.right() - 11.0, progress);
-    painter.circle_filled(egui::pos2(x, rect.center().y), 8.0, p.knob);
-    changed
+    let x = egui::emath::lerp(rect.left() + 10.0..=rect.right() - 10.0, progress);
+    let knob = if *value { p.on_accent } else { Color32::WHITE };
+    painter.circle_filled(egui::pos2(x, rect.center().y), 7.0, knob);
+    response
 }
 
 /// A compact segmented control. `selected == usize::MAX` means none.
@@ -1072,38 +1355,56 @@ fn segmented(
     width: f32,
 ) -> bool {
     let mut changed = false;
+    let width = width.min(ui.available_width());
     egui::Frame::new()
-        .fill(p.surface)
-        .corner_radius(9)
+        .fill(p.bg)
+        .corner_radius(CONTROL_RADIUS + 2)
         .inner_margin(3)
         .show(ui, |ui| {
-            let gap = 2.0;
+            let gap = 3.0;
             let segment_width =
                 (width - 6.0 - gap * (labels.len() as f32 - 1.0)) / labels.len() as f32;
-            ui.horizontal(|ui| {
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = gap;
                 for (index, label) in labels.iter().enumerate() {
-                    let (rect, _) = ui
-                        .allocate_exact_size(Vec2::new(segment_width, 30.0), egui::Sense::hover());
                     let active = *selected == index;
-                    let hovered = ui.rect_contains_pointer(rect);
-                    if active || hovered {
-                        ui.painter()
-                            .rect_filled(rect, 7, if active { p.bg } else { p.hover });
-                    }
-                    if active {
+                    let button =
+                        egui::Button::new(RichText::new(*label).size(13.0).color(if active {
+                            p.accent
+                        } else {
+                            p.muted
+                        }))
+                        .fill(if active {
+                            p.accent_soft
+                        } else {
+                            Color32::TRANSPARENT
+                        })
+                        .stroke(Stroke::new(
+                            1.0_f32,
+                            if active {
+                                p.accent.gamma_multiply(0.35)
+                            } else {
+                                Color32::TRANSPARENT
+                            },
+                        ))
+                        .corner_radius(CONTROL_RADIUS);
+                    let response = ui.add_sized(Vec2::new(segment_width, CONTROL_HEIGHT), button);
+                    if response.hovered() || response.has_focus() {
                         ui.painter().rect_stroke(
-                            rect,
-                            7,
-                            Stroke::new(1.0_f32, p.hairline),
+                            response.rect,
+                            CONTROL_RADIUS,
+                            Stroke::new(
+                                1.0_f32,
+                                if response.has_focus() {
+                                    p.accent
+                                } else {
+                                    p.hairline
+                                },
+                            ),
                             egui::StrokeKind::Inside,
                         );
                     }
-                    let color = if active || hovered { p.text } else { p.muted };
-                    let button = egui::Button::new(RichText::new(*label).size(13.5).color(color))
-                        .frame(false)
-                        .min_size(rect.size());
-                    if ui.put(rect, button).clicked() {
+                    if response.clicked() {
                         *selected = index;
                         changed = true;
                     }
@@ -1120,17 +1421,69 @@ fn setting_row(
     hint: &str,
     control: impl FnOnce(&mut egui::Ui) -> bool,
 ) -> bool {
+    setting_row_with_width(ui, p, label, hint, 36.0, control)
+}
+
+fn setting_row_with_width(
+    ui: &mut egui::Ui,
+    p: Palette,
+    label: &str,
+    hint: &str,
+    control_width: f32,
+    control: impl FnOnce(&mut egui::Ui) -> bool,
+) -> bool {
+    let label_width = (ui.available_width() - control_width - ui.spacing().item_spacing.x).max(0.0);
+    let label_height = ui
+        .painter()
+        .layout(
+            label.to_owned(),
+            FontId::proportional(BODY_SIZE),
+            p.text,
+            label_width,
+        )
+        .size()
+        .y;
+    let hint_height = if hint.is_empty() {
+        0.0
+    } else {
+        3.0 + ui
+            .painter()
+            .layout(
+                hint.to_owned(),
+                FontId::proportional(SMALL_SIZE),
+                p.muted,
+                label_width,
+            )
+            .size()
+            .y
+    };
+    let text_height = label_height + hint_height;
+    let row_height = ROW_HEIGHT.max(text_height + 12.0);
     ui.horizontal(|ui| {
-        ui.vertical(|ui| {
-            ui.add_space(1.0);
-            ui.label(RichText::new(label).size(13.5).color(p.text));
-            if !hint.is_empty() {
-                ui.label(RichText::new(hint).size(12.0).color(p.muted));
-            }
-        });
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), control)
+        ui.allocate_ui_with_layout(
+            Vec2::new(label_width, row_height),
+            egui::Layout::top_down(egui::Align::Min),
+            |ui| {
+                ui.set_width(label_width);
+                ui.add_space((row_height - text_height) / 2.0);
+                ui.add(egui::Label::new(RichText::new(label).size(BODY_SIZE).color(p.text)).wrap());
+                if !hint.is_empty() {
+                    ui.add_space(3.0);
+                    ui.add(
+                        egui::Label::new(RichText::new(hint).size(SMALL_SIZE).color(p.muted))
+                            .wrap(),
+                    );
+                }
+                ui.add_space((row_height - text_height) / 2.0);
+            },
+        );
+        ui.allocate_ui_with_layout(
+            Vec2::new(control_width, row_height),
+            egui::Layout::right_to_left(egui::Align::Center),
+            control,
+        )
+        .inner
     })
-    .inner
     .inner
 }
 
@@ -1148,19 +1501,23 @@ fn slider_row<V: egui::emath::Numeric>(
     speed: f64,
 ) -> bool {
     let mut changed = false;
+    let (label_width, value_width) = if ui.available_width() < 390.0 {
+        (72.0, 70.0)
+    } else {
+        (LABEL_WIDTH, VALUE_WIDTH)
+    };
     ui.horizontal(|ui| {
-        ui.add_sized(
-            Vec2::new(LABEL_WIDTH, 28.0),
-            egui::Label::new(RichText::new(label).size(13.5).color(p.text)),
+        ui.allocate_ui_with_layout(
+            Vec2::new(label_width, ROW_HEIGHT),
+            egui::Layout::left_to_right(egui::Align::Center),
+            |ui| {
+                ui.set_width(label_width);
+                ui.label(RichText::new(label).size(BODY_SIZE).color(p.text));
+            },
         );
         ui.spacing_mut().slider_width =
-            (ui.available_width() - VALUE_WIDTH - ui.spacing().item_spacing.x).max(80.0);
-        let slider = egui::Slider::new(value, range.clone())
-            .show_value(false)
-            .clamping(egui::SliderClamping::Edits)
-            .trailing_fill(true)
-            .handle_shape(egui::style::HandleShape::Circle);
-        changed |= ui.add(slider).changed();
+            (ui.available_width() - value_width - ui.spacing().item_spacing.x).max(80.0);
+        changed |= tuning_slider(ui, p, value, range.clone()).changed();
         // Out-of-range values from a hand-edited config are shown, not clamped.
         let number = egui::DragValue::new(value)
             .speed(speed)
@@ -1168,9 +1525,61 @@ fn slider_row<V: egui::emath::Numeric>(
             .fixed_decimals(decimals)
             .range(range)
             .clamp_existing_to_range(false);
-        changed |= ui.add_sized(Vec2::new(VALUE_WIDTH, 28.0), number).changed();
+        changed |= ui
+            .add_sized(Vec2::new(value_width, CONTROL_HEIGHT), number)
+            .changed();
     });
     changed
+}
+
+fn tuning_slider<V: egui::emath::Numeric>(
+    ui: &mut egui::Ui,
+    p: Palette,
+    value: &mut V,
+    range: std::ops::RangeInclusive<V>,
+) -> egui::Response {
+    let min = range.start().to_f64();
+    let max = range.end().to_f64();
+    // Keep egui's numeric, pointer and keyboard behavior, but paint a smaller
+    // handle without shrinking the slider's full-height interaction rectangle.
+    let response = ui
+        .scope(|ui| {
+            ui.set_opacity(0.0);
+            ui.add(
+                egui::Slider::new(value, range)
+                    .show_value(false)
+                    .clamping(egui::SliderClamping::Edits),
+            )
+        })
+        .inner;
+    let rect = response.rect;
+    let rail = egui::Rect::from_center_size(
+        rect.center(),
+        Vec2::new(rect.width() - rect.height() * 0.8, 3.0),
+    );
+    let fraction = ((value.to_f64() - min) / (max - min)).clamp(0.0, 1.0) as f32;
+    let center = egui::pos2(egui::lerp(rail.x_range(), fraction), rail.center().y);
+    let painter = ui.painter();
+    painter.rect_filled(rail, 2, p.track);
+    painter.rect_filled(
+        egui::Rect::from_min_max(rail.min, egui::pos2(center.x, rail.bottom())),
+        2,
+        p.accent,
+    );
+    if response.hovered() || response.dragged() || response.has_focus() {
+        painter.circle_filled(center, 10.0, p.accent_soft);
+    }
+    painter.circle_filled(center, 6.0, p.surface);
+    painter.circle_stroke(center, 6.0, Stroke::new(2.0_f32, p.accent));
+    if response.has_focus() {
+        painter.rect_stroke(
+            rect.expand(1.0),
+            CONTROL_RADIUS,
+            Stroke::new(1.0_f32, p.accent),
+            egui::StrokeKind::Outside,
+        );
+    }
+    response
 }
 
 fn paint_mark(ui: &egui::Ui, rect: egui::Rect) {
@@ -1195,54 +1604,109 @@ fn paint_mark(ui: &egui::Ui, rect: egui::Rect) {
     );
 }
 
-/// Gain curve: how far one notch travels at a given wheel speed.
+/// Preview the acceleration multiplier alone, not the base scroll distance.
 fn curve_chart(ui: &mut egui::Ui, p: Palette, config: &Config) {
-    let (rect, _) =
-        ui.allocate_exact_size(Vec2::new(ui.available_width(), 84.0), egui::Sense::hover());
-    let plot = egui::Rect::from_min_max(
-        egui::pos2(rect.left() + 36.0, rect.top() + 8.0),
-        egui::pos2(rect.right() - 8.0, rect.bottom() - 8.0),
-    );
-    let painter = ui.painter();
-    let font = FontId::proportional(11.0);
-    let top = config.accel_max_gain.max(1.05);
-    painter.hline(
-        plot.x_range(),
-        plot.bottom(),
-        Stroke::new(1.0_f32, p.hairline),
-    );
-    painter.text(
-        egui::pos2(rect.left(), plot.bottom()),
-        egui::Align2::LEFT_CENTER,
-        "1×",
-        font.clone(),
-        p.muted,
-    );
-    painter.text(
-        egui::pos2(rect.left(), plot.top()),
-        egui::Align2::LEFT_CENTER,
-        format!("{top:.1}×"),
-        font,
-        p.muted,
-    );
-    let max_rate = 30.0;
-    let points: Vec<egui::Pos2> = (0..=60)
-        .map(|step| {
-            let rate = max_rate * step as f64 / 60.0;
-            let gain = engine::gain_for(rate, config);
-            let x = plot.left() + plot.width() * step as f32 / 60.0;
-            let y =
-                plot.bottom() - plot.height() * ((gain - 1.0) / (top - 1.0)).clamp(0.0, 1.0) as f32;
-            egui::pos2(x, y)
-        })
-        .collect();
-    painter.add(egui::Shape::line(
-        points.clone(),
-        Stroke::new(2.0_f32, p.accent),
-    ));
-    if let Some(end) = points.last() {
-        painter.circle_filled(*end, 3.5, p.accent);
-    }
+    egui::Frame::new()
+        .fill(p.plot_bg)
+        .corner_radius(CARD_RADIUS - 2)
+        .inner_margin(12)
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.label(
+                    RichText::new("加速曲线")
+                        .size(BODY_SIZE)
+                        .strong()
+                        .color(p.text),
+                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let (text, color) = if config.accel_enabled {
+                        ("参数预览", p.accent)
+                    } else {
+                        ("已关闭 · 固定 1×", p.muted)
+                    };
+                    ui.label(RichText::new(text).size(SMALL_SIZE).color(color));
+                });
+            });
+            ui.add_space(8.0);
+            ui.label(RichText::new("加速倍率").size(11.0).color(p.muted));
+            let (rect, _) =
+                ui.allocate_exact_size(Vec2::new(ui.available_width(), 88.0), egui::Sense::hover());
+            let plot = egui::Rect::from_min_max(
+                egui::pos2(rect.left() + 36.0, rect.top() + 10.0),
+                egui::pos2(rect.right() - 12.0, rect.bottom() - 20.0),
+            );
+            let painter = ui.painter();
+            let font = FontId::proportional(11.0);
+            let grid = Stroke::new(1.0_f32, p.hairline);
+            let top = config.accel_max_gain.clamp(1.1, 20.0);
+            let max_rate = (config.accel_max_rate.clamp(0.0, 2000.0) / 10.0)
+                .ceil()
+                .max(3.0)
+                * 10.0;
+            for fraction in [0.0, 0.5, 1.0] {
+                let y = egui::lerp(plot.y_range(), fraction);
+                painter.hline(plot.x_range(), y, grid);
+                let x = egui::lerp(plot.x_range(), fraction);
+                painter.vline(x, plot.y_range(), grid);
+                painter.text(
+                    egui::pos2(x, plot.bottom() + 6.0),
+                    egui::Align2::CENTER_TOP,
+                    format!("{:.0}", max_rate * f64::from(fraction)),
+                    font.clone(),
+                    p.muted,
+                );
+            }
+            for (y, label) in [
+                (plot.bottom(), "1×".to_owned()),
+                (plot.top(), format!("{top:.1}×")),
+            ] {
+                painter.text(
+                    egui::pos2(rect.left(), y),
+                    egui::Align2::LEFT_CENTER,
+                    label,
+                    font.clone(),
+                    p.muted,
+                );
+            }
+            let points: Vec<egui::Pos2> = (0..=60)
+                .map(|step| {
+                    let fraction = f64::from(step) / 60.0;
+                    let gain = engine::gain_for(max_rate * fraction, config);
+                    let y = ((gain - 1.0) / (top - 1.0)).clamp(0.0, 1.0) as f32;
+                    egui::pos2(
+                        egui::lerp(plot.x_range(), fraction as f32),
+                        plot.bottom() - plot.height() * y,
+                    )
+                })
+                .collect();
+            let color = if config.accel_enabled {
+                p.accent
+            } else {
+                p.muted
+            };
+            if config.accel_enabled {
+                let mut fill = egui::Mesh::default();
+                for (index, point) in points.iter().enumerate() {
+                    fill.colored_vertex(*point, p.plot_fill);
+                    fill.colored_vertex(egui::pos2(point.x, plot.bottom()), Color32::TRANSPARENT);
+                    let i = index as u32 * 2;
+                    if i > 0 {
+                        fill.add_triangle(i - 2, i - 1, i);
+                        fill.add_triangle(i, i - 1, i + 1);
+                    }
+                }
+                painter.add(egui::Shape::mesh(fill));
+            }
+            let end = points.last().copied();
+            painter.add(egui::Shape::line(points, Stroke::new(2.0_f32, color)));
+            if let Some(end) = end {
+                painter.circle_filled(end, 4.0, p.plot_bg);
+                painter.circle_stroke(end, 3.0, Stroke::new(1.5_f32, color));
+            }
+            ui.add_space(5.0);
+            ui.label(RichText::new("滚轮速度（格/秒）").size(11.0).color(p.muted));
+        });
 }
 
 fn parse_exclusions(text: &str) -> Result<Vec<String>, String> {
@@ -1459,7 +1923,7 @@ mod tests {
                         rendered.contains("版本与更新"),
                         "{width}, dark={dark}: {rendered}"
                     );
-                    assert!(rendered.contains(&format!("当前版本 {}", update::CURRENT_VERSION)));
+                    assert!(rendered.contains(&format!("v{}", update::CURRENT_VERSION)));
                     assert!(rendered.contains("检查更新"));
                     if !update::is_configured() {
                         assert!(rendered.contains("此构建尚未配置官方更新仓库，不会发送网络请求"));
@@ -1633,5 +2097,513 @@ mod tests {
         app.exclusions.clear();
         app.draft.speed_mul = 1.2;
         assert!(app.is_dirty());
+    }
+
+    fn regression_input(
+        ctx: &egui::Context,
+        size: Vec2,
+        events: Vec<egui::Event>,
+    ) -> egui::RawInput {
+        egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+            time: Some(ctx.input(|input| input.time) + 1.0 / 60.0),
+            focused: true,
+            events,
+            ..Default::default()
+        }
+    }
+
+    fn regression_key(key: egui::Key, pressed: bool) -> egui::Event {
+        egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        }
+    }
+
+    fn regression_window_frame(
+        ctx: &egui::Context,
+        app: &mut SettingsApp,
+        size: Vec2,
+        events: Vec<egui::Event>,
+    ) -> WindowLayout {
+        let mut layout = None;
+        let output = ctx.run(regression_input(ctx, size, events), |ctx| {
+            layout = Some(app.show(ctx));
+        });
+        assert!(
+            !output
+                .platform_output
+                .commands
+                .iter()
+                .any(|command| { matches!(command, egui::OutputCommand::OpenUrl(_)) }),
+            "rendering must not open a browser"
+        );
+        layout.expect("window rendered")
+    }
+
+    fn regression_widget_frame<R>(
+        ctx: &egui::Context,
+        events: Vec<egui::Event>,
+        mut draw: impl FnMut(&mut egui::Ui) -> R,
+    ) -> R {
+        let mut result = None;
+        let _ = ctx.run(
+            regression_input(ctx, Vec2::new(640.0, 600.0), events),
+            |ctx| {
+                result = Some(egui::CentralPanel::default().show(ctx, |ui| draw(ui)).inner);
+            },
+        );
+        result.expect("widgets rendered")
+    }
+
+    fn regression_rect_close(actual: egui::Rect, expected: egui::Rect) {
+        assert!(
+            (actual.min - expected.min).length() <= 1.0,
+            "{actual:?} != {expected:?}"
+        );
+        assert!(
+            (actual.max - expected.max).length() <= 1.0,
+            "{actual:?} != {expected:?}"
+        );
+    }
+
+    #[test]
+    fn full_window_geometry_and_rendering_are_offline_and_non_mutating() {
+        for size in [Vec2::new(640.0, 600.0), Vec2::new(720.0, 800.0)] {
+            for dark in [false, true] {
+                for advanced_open in [false, true] {
+                    let ctx = egui::Context::default();
+                    let mut app = app();
+                    app.draft.follow_system = false;
+                    app.draft.dark_mode = dark;
+                    // Rendering must not clamp hand-edited values to the narrower UI ranges.
+                    app.draft.smooth_time_ms = 300.0;
+                    app.draft.speed_mul = 4.0;
+                    app.draft.accel_enabled = false;
+                    app.advanced_open = advanced_open;
+                    app.exclusions = " game.exe\nGAME.EXE\neditor.exe\n".into();
+                    app.notice = Some(Notice {
+                        kind: NoticeKind::Error,
+                        text: "A long settings notice must not push the action buttons outside the footer. ".repeat(4),
+                    });
+                    app.update_result = Some(Err(UpdateError::Timeout));
+                    let draft = app.draft.clone();
+                    let saved = app.saved.clone();
+                    let exclusions = app.exclusions.clone();
+                    let dirty = app.is_dirty();
+                    let notice = app.notice.as_ref().unwrap().text.clone();
+                    let viewport = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+                    for _ in 0..3 {
+                        let layout = regression_window_frame(&ctx, &mut app, size, vec![]);
+                        for rect in [layout.header, layout.footer, layout.body] {
+                            assert!(
+                                rect.is_finite() && rect.width() > 0.0 && rect.height() > 0.0,
+                                "size={size:?}, dark={dark}, advanced={advanced_open}: {rect:?}"
+                            );
+                            assert!(
+                                viewport.expand(1.0).contains_rect(rect),
+                                "{rect:?} outside {viewport:?}"
+                            );
+                        }
+                        assert!(layout.header.bottom() <= layout.body.top() + 1.0);
+                        assert!(layout.body.bottom() <= layout.footer.top() + 1.0);
+                        assert!(layout.scroll_offset.abs() <= 1.0);
+                        assert_eq!(ctx.style().visuals.dark_mode, dark);
+                        assert_eq!(app.draft, draft);
+                        assert_eq!(app.saved, saved);
+                        assert_eq!(app.exclusions, exclusions);
+                        assert_eq!(app.is_dirty(), dirty);
+                        assert_eq!(app.advanced_open, advanced_open);
+                        assert_eq!(app.notice.as_ref().unwrap().text, notice);
+                        assert_eq!(app.update_result, Some(Err(UpdateError::Timeout)));
+                        assert!(
+                            app.update_pending.is_none(),
+                            "rendering must not start a network worker"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn workbench_keeps_preview_in_view_and_separates_draft_from_backend_status() {
+        for (width, height, dark) in [(640.0, 600.0, false), (720.0, 800.0, true)] {
+            let ctx = egui::Context::default();
+            let mut app = app();
+            app.stats = Some(Stats {
+                running: true,
+                hotkey_registered: true,
+                ..Default::default()
+            });
+            app.draft.follow_system = false;
+            app.draft.dark_mode = dark;
+            app.draft.enabled = true;
+            app.draft.accel_enabled = false;
+            let size = Vec2::new(width, height);
+            regression_window_frame(&ctx, &mut app, size, vec![]);
+            let mut layout = None;
+            let output = ctx.run(regression_input(&ctx, size, vec![]), |ctx| {
+                layout = Some(app.show(ctx));
+            });
+            let layout = layout.expect("window rendered");
+            let labels: std::collections::BTreeMap<_, _> = output
+                .shapes
+                .into_iter()
+                .filter_map(|shape| {
+                    let egui::epaint::Shape::Text(text) = shape.shape else {
+                        return None;
+                    };
+                    let rect = text.galley.rect.translate(text.pos.to_vec2());
+                    Some((text.galley.text().to_owned(), rect))
+                })
+                .collect();
+            assert!(layout.header.contains_rect(labels["已暂停"]));
+            assert!(layout.header.contains_rect(labels["· 开关改动待应用"]));
+            assert!(!labels.contains_key("运行中"));
+            assert!(layout.footer.contains_rect(labels["应用设置"]));
+            for label in [
+                "滚动手感",
+                "平滑时长",
+                "加速强度",
+                "加速曲线",
+                "已关闭 · 固定 1×",
+            ] {
+                assert!(
+                    layout.body.contains_rect(labels[label]),
+                    "{label} at {:?} outside the initial viewport {:?} ({size:?})",
+                    labels[label],
+                    layout.body,
+                );
+            }
+            assert!(labels["加速曲线"].left() > labels["平滑时长"].right());
+            assert!(!app.saved.enabled && app.draft.enabled);
+        }
+    }
+
+    #[test]
+    fn wheel_scroll_moves_only_the_body_not_the_fixed_chrome() {
+        for size in [Vec2::new(640.0, 600.0), Vec2::new(720.0, 800.0)] {
+            for dark in [false, true] {
+                let ctx = egui::Context::default();
+                let mut app = app();
+                app.draft.follow_system = false;
+                app.draft.dark_mode = dark;
+                app.advanced_open = true;
+                let draft = app.draft.clone();
+                let saved = app.saved.clone();
+                regression_window_frame(&ctx, &mut app, size, vec![]);
+                let before = regression_window_frame(&ctx, &mut app, size, vec![]);
+                let position = before.body.center();
+                regression_window_frame(
+                    &ctx,
+                    &mut app,
+                    size,
+                    vec![egui::Event::PointerMoved(position)],
+                );
+                let mut after = regression_window_frame(
+                    &ctx,
+                    &mut app,
+                    size,
+                    vec![egui::Event::MouseWheel {
+                        unit: egui::MouseWheelUnit::Point,
+                        delta: Vec2::new(0.0, -360.0),
+                        modifiers: egui::Modifiers::NONE,
+                    }],
+                );
+                // egui smooths wheel input over several frames; no wall-clock sleeps.
+                let mut largest_offset = after.scroll_offset;
+                for _ in 0..12 {
+                    regression_rect_close(after.header, before.header);
+                    regression_rect_close(after.footer, before.footer);
+                    regression_rect_close(after.body, before.body);
+                    largest_offset = largest_offset.max(after.scroll_offset);
+                    after = regression_window_frame(&ctx, &mut app, size, vec![]);
+                }
+                assert!(
+                    largest_offset > before.scroll_offset + 1.0,
+                    "wheel did not scroll size={size:?}, dark={dark}"
+                );
+                assert_eq!(app.draft, draft);
+                assert_eq!(app.saved, saved);
+                assert!(app.advanced_open && app.update_pending.is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn cards_keep_controls_contained_and_aligned_at_supported_widths() {
+        for width in [640.0, 720.0] {
+            for dark in [false, true] {
+                let ctx = egui::Context::default();
+                let mut app = app();
+                app.draft.follow_system = false;
+                app.draft.dark_mode = dark;
+                app.apply_theme(&ctx);
+                let p = Palette::new(dark);
+                let mut values = [false, true];
+                let mut slider_value = 50;
+                for _ in 0..3 {
+                    let mut cards = Vec::new();
+                    let _ = ctx.run(
+                        regression_input(&ctx, Vec2::new(width, 600.0), vec![]),
+                        |ctx| {
+                            cards.clear();
+                            egui::CentralPanel::default().show(ctx, |ui| {
+                            content_column(ui, |ui| {
+                                for (index, value) in values.iter_mut().enumerate() {
+                                    let card = settings_card(ui, p, |ui| {
+                                        let mut control = None;
+                                        setting_row(ui, p, "放行精细输入", if index == 0 {
+                                            "非整格的细增量交给应用原生处理，避免触控板被二次平滑"
+                                        } else { "" }, |ui| {
+                                            let response = switch_control(ui, p, value);
+                                            let changed = response.changed();
+                                            control = Some(response.rect);
+                                            changed
+                                        });
+                                        control.unwrap()
+                                    });
+                                    cards.push((card.response.rect, card.inner));
+                                }
+                                let card = settings_card(ui, p, |ui| {
+                                    tuning_slider(ui, p, &mut slider_value, 0..=100).rect
+                                });
+                                cards.push((card.response.rect, card.inner));
+                            });
+                        });
+                        },
+                    );
+                    let viewport =
+                        egui::Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(width, 600.0));
+                    assert_eq!(cards.len(), 3);
+                    for (card, control) in &cards {
+                        assert!(viewport.expand(1.0).contains_rect(*card));
+                        assert!(card.contains_rect(*control), "{control:?} outside {card:?}");
+                        assert!(control.width() > 0.0 && control.height() > 0.0);
+                    }
+                    for pair in cards.windows(2) {
+                        assert!((pair[0].0.left() - pair[1].0.left()).abs() <= 1.0);
+                        assert!((pair[0].0.right() - pair[1].0.right()).abs() <= 1.0);
+                        assert!(pair[0].0.bottom() <= pair[1].0.top() + 1.0);
+                    }
+                    assert!(
+                        (cards[0].1.right() - cards[1].1.right()).abs() <= 1.0,
+                        "{cards:?}"
+                    );
+                    assert_eq!(values, [false, true]);
+                    assert_eq!(slider_value, 50);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn right_aligned_settings_center_labels_and_keep_segment_order() {
+        for dark in [false, true] {
+            let ctx = egui::Context::default();
+            let mut app = app();
+            app.draft.follow_system = false;
+            app.draft.dark_mode = dark;
+            app.apply_theme(&ctx);
+            let mut selected = 0;
+            let mut enabled = false;
+            for _ in 0..3 {
+                let mut switch_rect = egui::Rect::NOTHING;
+                let output = ctx.run(
+                    regression_input(&ctx, Vec2::new(640.0, 600.0), vec![]),
+                    |ctx| {
+                        egui::CentralPanel::default().show(ctx, |ui| {
+                            settings_card(ui, Palette::new(dark), |ui| {
+                                setting_row(ui, Palette::new(dark), "Enabled", "", |ui| {
+                                    let response =
+                                        switch_control(ui, Palette::new(dark), &mut enabled);
+                                    switch_rect = response.rect;
+                                    response.changed()
+                                });
+                                setting_row_with_width(
+                                    ui,
+                                    Palette::new(dark),
+                                    "Appearance",
+                                    "",
+                                    240.0,
+                                    |ui| {
+                                        segmented(
+                                            ui,
+                                            Palette::new(dark),
+                                            &["Follow", "Light", "Dark"],
+                                            &mut selected,
+                                            240.0,
+                                        )
+                                    },
+                                );
+                            });
+                        });
+                    },
+                );
+                let mut positions = std::collections::BTreeMap::new();
+                for clipped in output.shapes {
+                    if let egui::epaint::Shape::Text(text) = clipped.shape {
+                        positions.insert(
+                            text.galley.text().to_owned(),
+                            egui::Rect::from_min_size(text.pos, text.galley.size()),
+                        );
+                    }
+                }
+                assert!((positions["Enabled"].center().y - switch_rect.center().y).abs() <= 1.0);
+                assert!(positions["Follow"].left() < positions["Light"].left());
+                assert!(positions["Light"].left() < positions["Dark"].left());
+                assert_eq!(selected, 0);
+                assert!(!enabled);
+            }
+        }
+    }
+
+    #[test]
+    fn segmented_control_supports_tab_and_keyboard_selection() {
+        for dark in [false, true] {
+            let ctx = egui::Context::default();
+            let mut app = app();
+            app.draft.follow_system = false;
+            app.draft.dark_mode = dark;
+            app.apply_theme(&ctx);
+            let p = Palette::new(dark);
+            let mut selected = usize::MAX;
+            regression_widget_frame(&ctx, vec![], |ui| {
+                segmented(ui, p, &["One", "Two", "Three"], &mut selected, 240.0)
+            });
+            for (index, key) in [(0, egui::Key::Enter), (1, egui::Key::Space)] {
+                for pressed in [true, false] {
+                    regression_widget_frame(
+                        &ctx,
+                        vec![regression_key(egui::Key::Tab, pressed)],
+                        |ui| segmented(ui, p, &["One", "Two", "Three"], &mut selected, 240.0),
+                    );
+                }
+                assert!(ctx.memory(|memory| memory.focused().is_some()));
+                let changed =
+                    regression_widget_frame(&ctx, vec![regression_key(key, true)], |ui| {
+                        segmented(ui, p, &["One", "Two", "Three"], &mut selected, 240.0)
+                    });
+                assert!(changed);
+                assert_eq!(selected, index);
+                let released =
+                    regression_widget_frame(&ctx, vec![regression_key(key, false)], |ui| {
+                        segmented(ui, p, &["One", "Two", "Three"], &mut selected, 240.0)
+                    });
+                assert!(!released);
+            }
+        }
+    }
+
+    #[test]
+    fn focused_switch_accepts_space_and_enter_once_per_press() {
+        for dark in [false, true] {
+            let ctx = egui::Context::default();
+            let mut app = app();
+            app.draft.follow_system = false;
+            app.draft.dark_mode = dark;
+            app.apply_theme(&ctx);
+            let p = Palette::new(dark);
+            let mut value = false;
+            let response =
+                regression_widget_frame(&ctx, vec![], |ui| switch_control(ui, p, &mut value));
+            ctx.memory_mut(|memory| memory.request_focus(response.id));
+            let focused =
+                regression_widget_frame(&ctx, vec![], |ui| switch_control(ui, p, &mut value));
+            assert!(focused.has_focus());
+            for key in [egui::Key::Space, egui::Key::Enter] {
+                let expected = !value;
+                let pressed =
+                    regression_widget_frame(&ctx, vec![regression_key(key, true)], |ui| {
+                        switch_control(ui, p, &mut value)
+                    });
+                assert_eq!(value, expected);
+                assert!(pressed.changed());
+                let released =
+                    regression_widget_frame(&ctx, vec![regression_key(key, false)], |ui| {
+                        switch_control(ui, p, &mut value)
+                    });
+                assert_eq!(value, expected);
+                assert!(!released.changed(), "key release must not toggle again");
+            }
+            ctx.memory_mut(|memory| memory.surrender_focus(response.id));
+            regression_widget_frame(&ctx, vec![regression_key(egui::Key::Space, true)], |ui| {
+                switch_control(ui, p, &mut value)
+            });
+            assert!(!value, "unfocused switch must ignore activation keys");
+        }
+    }
+
+    #[test]
+    fn slider_arrow_keys_change_focused_value_but_preserve_disabled_values() {
+        for dark in [false, true] {
+            let ctx = egui::Context::default();
+            let mut app = app();
+            app.draft.follow_system = false;
+            app.draft.dark_mode = dark;
+            app.apply_theme(&ctx);
+            let p = Palette::new(dark);
+            let mut value = 50;
+            let mut disabled_value = 73;
+            let mut draw = |ui: &mut egui::Ui| {
+                let active = tuning_slider(ui, p, &mut value, 0..=100);
+                let disabled = ui
+                    .add_enabled_ui(false, |ui| {
+                        tuning_slider(ui, p, &mut disabled_value, 0..=100)
+                    })
+                    .inner;
+                (active, disabled, value, disabled_value)
+            };
+            let (active, disabled, _, _) = regression_widget_frame(&ctx, vec![], &mut draw);
+            assert!(!disabled.enabled());
+            ctx.memory_mut(|memory| memory.request_focus(active.id));
+            let (focused, _, _, _) = regression_widget_frame(&ctx, vec![], &mut draw);
+            assert!(focused.has_focus());
+            let (right, _, after_right, untouched) = regression_widget_frame(
+                &ctx,
+                vec![regression_key(egui::Key::ArrowRight, true)],
+                &mut draw,
+            );
+            assert!(right.changed() && after_right > 50);
+            assert_eq!(untouched, 73);
+            regression_widget_frame(
+                &ctx,
+                vec![regression_key(egui::Key::ArrowRight, false)],
+                &mut draw,
+            );
+            let (left, _, after_left, untouched) = regression_widget_frame(
+                &ctx,
+                vec![regression_key(egui::Key::ArrowLeft, true)],
+                &mut draw,
+            );
+            assert!(left.changed() && after_left < after_right);
+            assert_eq!(untouched, 73);
+            regression_widget_frame(
+                &ctx,
+                vec![regression_key(egui::Key::ArrowLeft, false)],
+                &mut draw,
+            );
+            ctx.memory_mut(|memory| memory.request_focus(disabled.id));
+            regression_widget_frame(&ctx, vec![], &mut draw);
+            regression_widget_frame(
+                &ctx,
+                vec![regression_key(egui::Key::ArrowRight, true)],
+                &mut draw,
+            );
+            regression_widget_frame(
+                &ctx,
+                vec![regression_key(egui::Key::ArrowRight, false)],
+                &mut draw,
+            );
+            assert_eq!(
+                disabled_value, 73,
+                "disabled slider must ignore keyboard edits"
+            );
+            assert!((0..=100).contains(&value));
+        }
     }
 }

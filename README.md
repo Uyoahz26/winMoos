@@ -4,13 +4,13 @@
 
 Windows 10 / 11 x64，开源（MIT）。无驱动、不默认提权；只有手动检查更新或打开项目 / 发布页时才访问 GitHub。
 
-> **早期预览版**：当前版本为 `0.1.0`，尚未完成真实鼠标、多应用和长时间运行验收，不作为稳定版承诺。官方仓库为 [Uyoahz26/winMoos](https://github.com/Uyoahz26/winMoos)，目前尚无公开 Release，可先自行构建。发布流程就绪不等于已经公开发布。
+> **早期预览版**：当前版本为 `0.1.0`，尚未完成真实鼠标、多应用和长时间运行验收，不作为稳定版承诺。官方仓库为 [Uyoahz26/winMoos](https://github.com/Uyoahz26/winMoos)，目前尚无公开 Release，可先自行构建。
 
 | 浅色主题 | 深色主题 |
 |---|---|
 | ![浅色界面](assets/screenshots/light.png) | ![深色界面](assets/screenshots/dark.png) |
 
-截图来自使用测试配置的独立原生界面预览，不连接实际滚轮后台，不代表真实滚轮体验验收。
+截图来自使用测试配置的独立界面预览，仅展示界面外观。
 
 ## 特性
 
@@ -22,7 +22,7 @@ Windows 10 / 11 x64，开源（MIT）。无驱动、不默认提权；只有手�
 
 ## 快速开始
 
-1. 自行构建后运行 `target\release\winmoos.exe`；未来发布的便携包为 `winMoos-<version>-windows-x64.zip`，解压到固定目录后运行其中的 `winMoos.exe`。仓库不包含发布二进制，旧的本地 `dist` 文件不作为官方下载入口。
+1. 自行构建后运行 `target\release\winmoos.exe`；发布包为 `winMoos-<version>-windows-x64.zip`，解压到固定目录后运行其中的 `winMoos.exe`。仓库不包含发布二进制。
 2. 首次启动会打开设置，此时**默认不接管滚轮**。
 3. 选一个预设，打开右上角「启用平滑」，点击「应用」。
 
@@ -59,7 +59,7 @@ SHA-256 只能核对文件一致性，**不能替代发布者身份验证或代�
 | 手感 | 平滑时长、滚动距离、速度加速开关与加速强度，下方是增益曲线 |
 | 通用 | 横向滚动、开机自动启动、外观 |
 | 高级（折叠） | 输出节奏、方向与保护、排除应用 |
-| 版本与更新 | 当前版本、手动检查更新、项目 / 发布页入口（需配置官方仓库） |
+| 版本与更新 | 当前版本、手动检查更新、项目 / 发布页入口 |
 
 主题选择会立即预览，其他修改需点「应用」才生效；所有选项均需「应用」才会保存。有未应用的修改时底部会提示。「恢复默认」只恢复手感和输出节奏，不会改动启用状态、方向、排除名单和外观。
 
@@ -67,14 +67,7 @@ SHA-256 只能核对文件一致性，**不能替代发布者身份验证或代�
 
 ### 版本与更新
 
-设置页末尾显示当前版本。构建时通过 `Cargo.toml` 固定官方仓库为 `Uyoahz26/winMoos`：
-
-```toml
-[package.metadata.winmoos]
-github-repository = "Uyoahz26/winMoos" # 留空则禁用更新检查与项目链接
-```
-
-只有点击「检查更新」才会请求该固定仓库的 GitHub Releases API；启动、常驻后台和界面刷新均不检查。只比较正式稳定版本，跳过 draft / prerelease，尚无正式版本时明确提示。程序不使用 GitHub token、不发送配置或输入记录；GitHub 仍会收到正常网络请求信息（如来源 IP）。
+设置页末尾显示当前版本。只有点击「检查更新」时，程序才会请求官方仓库的 GitHub Releases 信息；启动、常驻后台和界面刷新均不联网检查。检查只比较正式稳定版本，会跳过草稿和预发布版本，尚无正式版本时会明确提示。程序不使用 GitHub token，不发送配置或输入记录；GitHub 仍会收到正常网络请求信息（如来源 IP）。
 
 发现新版本后，由你点击打开官方 Release 页面，再手动下载并按上述步骤退出、替换。**不自动打开网页、不后台轮询、不自动下载、安装或执行任何更新文件。** 点击项目或发布页链接会启动浏览器，浏览器的网络行为由其自身控制。离线、限流和检查失败不影响本地滚轮功能。
 
@@ -101,7 +94,7 @@ github-repository = "Uyoahz26/winMoos" # 留空则禁用更新检查与项目链
 }
 ```
 
-这只是示例，不代表已在任何具体应用中验证。
+以上仅为配置示例。
 
 配置最大 64 KiB，排除列表和逐应用表各最多 128 项。错误、过大、含未知字段或非法范围的文件会被拒绝读取和保存，**不会被默认值静默覆盖**；请先备份并修复原文件，再在设置里「重新读取」。保存使用同目录唯一临时文件加原子替换。
 
@@ -117,15 +110,13 @@ github-repository = "Uyoahz26/winMoos" # 留空则禁用更新检查与项目链
 - 句柄在退出时清理；进程崩溃后 Windows 会移除其钩子。内存耗尽可能直接终止进程，不能承诺所有系统异常都能恢复。
 - 程序没有代码签名；SmartScreen 等提示不代表已验证安全，也不应直接忽略。安全问题报告方式见 [SECURITY.md](SECURITY.md)。
 
-### 已知问题（静态评审，尚未真实复现）
+### 已知问题
 
-以下问题来自源码评审，**尚未完成真实输入场景复现，也未在本次发布基础设施改动中修复**；不能把防护设计或测试通过等同于这些问题已解决：
+以下问题尚未在真实输入场景中复现和修复：
 
 - **输入时间戳竞态**：工作线程推进动画时，队列可能刚收到更早时间戳的输入；引擎的倒退时间保护可能重置状态，存在丢失滚动距离的风险。
 - **旧设置覆盖**：设置窗口保存的是整份草稿，缺少跨窗口 / 托盘修改的版本冲突校验，旧窗口点击「应用」可能覆盖较新的设置。尽量只保留一个设置窗口；使用托盘改动后先重新读取，再编辑。
 - **前台 / 目标排除错配**：应用排除及逐应用策略依据前台进程，实际滚动目标可能是指针下的非前台窗口；把某应用加入排除名单不保证所有这类场景都旁路。敏感或不适用场景先暂停 winMoos。
-
-这些是稳定版发布前需独立处理并验证的事项，发布流程不构成稳定性背书。
 
 ## 架构
 
@@ -141,10 +132,10 @@ github-repository = "Uyoahz26/winMoos" # 留空则禁用更新检查与项目链
 
 ## 构建
 
-需要 Windows x64、Rust MSVC（工具链版本及 rustfmt / Clippy 组件见 `rust-toolchain.toml`）、Microsoft C++ Build Tools 和 Windows SDK。首次安装工具链和获取 Cargo 依赖需要联网；这与应用本身的手动更新联网行为不同。
+需要 Windows x64、Rust MSVC（工具链版本及 rustfmt / Clippy 组件见 `rust-toolchain.toml`）、Microsoft C++ Build Tools 和 Windows SDK。首次安装工具链和获取 Cargo 依赖需要联网。
 
 ```powershell
-# 在项目根目录执行；脚本会定位 MSVC，并支持 D:\Development\Rust 下的 Rust 安装
+# 在项目根目录执行；脚本会定位 MSVC
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build.ps1 -Action verify
 ```
 
@@ -171,11 +162,9 @@ winMoos-<version>-windows-x64.zip
 SHA256SUMS.txt                 # 对最终 zip 的 SHA-256
 ```
 
-`Cargo.toml` 的 `package.version` 是唯一手工维护的应用版本来源；CLI、界面和 Windows 文件版本从中生成。采用 SemVer，预发布版本用 `-rc.N` 等后缀；当前 `0.1.0` 的预览定位不代表已经发布。变更先记入 [CHANGELOG.md](CHANGELOG.md) 的 Unreleased，发布前归入对应版本并说明兼容性变化。
+应用版本以 `Cargo.toml` 的 `package.version` 为准，采用 SemVer，使用 `-rc.N` 等后缀表示预发布版本；CLI、界面和 Windows 文件版本均由此生成。发布流程与贡献约定见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
-GitHub 工作流约定：push / PR 执行验证；推送 `v*` tag 时核对 tag、Cargo 版本、CHANGELOG 和真实仓库元数据，重新验证、打包并只创建 **Draft Release**。预发布标签标为 prerelease，维护者审阅资产及说明后才手动公开，不自动发布稳定版。首次公开检查表见 [CONTRIBUTING.md](CONTRIBUTING.md)。GitHub Actions 的验证结果以仓库 Actions 页面为准；**Draft Release 工作流尚未在真实 tag 上执行，也尚未公开 Release**，本地验证不能替代线上验收。
-
-## 诊断与验证
+## 诊断与测试
 
 ```powershell
 .\target\release\winmoos.exe --version       # 显示构建版本
@@ -190,19 +179,6 @@ GitHub 工作流约定：push / PR 执行验证；推送 `v*` tag 时核对 tag�
 # 独立配置目录下的窗口冒烟测试：IPC、配置往返、深浅主题、开关窗口、退出
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\smoke.ps1
 ```
-
-### 验证状态
-
-验证覆盖格式检查、严格 Clippy、单元测试及 Release 构建；原有测试包括引擎压力与模拟、配置文件保护、主题切换和高级面板事件。隔离窗口冒烟覆盖本地 IPC、有效 / 非法配置、深浅主题、设置窗口开关、后台独立存活与退出，不启用滚轮接管。
-
-自动化测试不替代以下人工与线上验收：
-
-- 原生窗口中高级项逐个点击、编辑的端到端验收；界面事件测试不替代人工操作。
-- 真实鼠标在不同应用里的主观手感和兼容性验收。
-- 管理员窗口、锁屏和休眠场景的端到端操作。
-- 数小时的内存泄漏浸泡测试；短时冒烟不能证明长期内存稳定性。
-- 上述静态评审问题的真实复现、独立修复与回归。
-- 配置真实官方仓库后的在线更新检查，以及 GitHub CI / Draft Release 的线上执行。
 
 ## 许可证
 

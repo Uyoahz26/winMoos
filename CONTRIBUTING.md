@@ -1,6 +1,6 @@
 # 参与贡献
 
-winMoos 仍是早期预览项目。先阅读 [README](README.md) 的安全边界、已知问题和验证状态；发布基础设施不意味着滚轮稳定性问题已经解决。安全漏洞请按 [SECURITY.md](SECURITY.md) 处理，不在公开 Issue / PR 中披露利用细节。
+winMoos 仍是早期预览项目。先阅读 [README](README.md) 的安全边界和已知问题。安全漏洞请按 [SECURITY.md](SECURITY.md) 处理，不在公开 Issue / PR 中披露利用细节。
 
 ## 提问与修改
 
@@ -36,18 +36,7 @@ PR 中写明实际执行的命令、结果和未执行项，不把模拟结果�
 ## 版本与发布
 
 1. `Cargo.toml` 的 `package.version` 是唯一手工维护的应用版本；同步锁文件并将 Unreleased 归档为对应 CHANGELOG 版本，说明兼容性变化。遵循 SemVer，预发布使用 `-rc.N` 等后缀。
-2. 确认 `[package.metadata.winmoos] github-repository` 是已确定的真实 `owner/repo`；留空用于禁用更新，不得填虚构地址。版本、文件资源和 `--version` 应一致。
+2. 确认 `[package.metadata.winmoos] github-repository` 为官方仓库 `Uyoahz26/winMoos`；版本、文件资源和 `--version` 应一致。
 3. 运行完整验证，再执行 `scripts\package.ps1`。默认验证后打包到 `artifacts\<version>\`；默认离线，显式 `-AllowNetwork` 仅允许本次构建 / 许可生成联网，不会安装缺失工具。固定 cargo-about `0.9.3`，需单独运行 `scripts\install-release-tools.ps1` 下载并校验（安装命令会联网）；可用 `-CargoAboutPath` 指定工具，`-OutputRoot` 指定输出根目录，`-VerifyOnly` 校验已有包。
 4. 解压检查包内固定 `winMoos.exe`、README、CHANGELOG、LICENSE、`THIRD-PARTY-LICENSES.html`，人工核对许可和嵌入字体通知。复算 `SHA256SUMS.txt` 中最终 zip 的哈希，确认无配置、诊断数据或本机信息。
-5. 获得发布授权后，维护者创建与 Cargo 版本对应的 `v<version>` tag；工作流只生成 Draft Release，预发布标签应标为 prerelease。检查资产、版本、说明及升级路径后，维护者手动公开。未授权不创建 tag、推送或发布；不静默替换已公开资产。
-
-工作流本地静态检查不等于 GitHub 执行通过；线上 CI、真实仓库的更新检查和真实 Draft Release 验证均需后续完成。
-
-### 首次公开检查表
-
-- [ ] 检查提交历史中的作者 / 提交者邮箱和个人信息；按个人选择配置隐私邮箱，在公开前确认，不擅自改写历史。
-- [ ] 确认真实仓库归属与名称、Cargo 仓库元数据及文档入口；不要保留虚构 URL / 徽章。
-- [ ] 在 GitHub 实际启用私密漏洞报告，并确认报告入口可用；未启用前不宣称已有私密通道，不虚构安全邮箱。
-- [ ] 配置默认分支保护 / ruleset、必需 CI 检查、PR 审阅及最小 Actions 权限，检查 tag / Release 的维护权限。
-- [ ] 在 GitHub 托管 runner 实际跑通验证和 Draft Release，检查固定 Actions 引用与权限；当前文档不承诺它们已经执行。
-- [ ] 审阅首次 Release 的预览版定位、无签名 / SmartScreen 说明、已知静态问题、验证缺口、许可、校验清单及升级 / 降级说明，再手动公开。
+5. 创建与 Cargo 版本对应的 `v<version>` tag 后，工作流只生成 Draft Release，预发布标签应标为 prerelease。检查资产、版本、说明及升级路径后，再手动公开；不要静默替换已公开资产。

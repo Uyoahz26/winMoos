@@ -165,7 +165,7 @@ winMoos-<version>-windows-x64.zip
 SHA256SUMS.txt                 # SHA-256 of the final zip
 ```
 
-The application version comes from `package.version` in `Cargo.toml` using SemVer, with suffixes such as `-rc.N` for prereleases; the CLI, UI, and Windows file version are all generated from it. After a version change is pushed to `main`, the Release workflow automatically creates the `v<version>` tag and a Draft Release after full verification and packaging pass; a maintainer still needs to review and publish it manually. See [CONTRIBUTING.md](CONTRIBUTING.md) for the complete steps.
+The application version comes from `package.version` in `Cargo.toml` using SemVer, with suffixes such as `-rc.N` for prereleases; the CLI, UI, and Windows file version are all generated from it. After a version change is pushed to `main`, the Release workflow automatically creates the `v<version>` tag and publishes the Release after full verification, packaging, and asset upload pass. See [CONTRIBUTING.md](CONTRIBUTING.md) for the complete steps.
 
 ## Diagnostics and tests
 

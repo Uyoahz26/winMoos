@@ -165,7 +165,7 @@ winMoos-<version>-windows-x64.zip
 SHA256SUMS.txt                 # 对最终 zip 的 SHA-256
 ```
 
-应用版本以 `Cargo.toml` 的 `package.version` 为准，采用 SemVer，使用 `-rc.N` 等后缀表示预发布版本；CLI、界面和 Windows 文件版本均由此生成。向 `main` 推送版本变更后，Release 工作流会在完整验证和打包通过后自动创建 `v<version>` tag 及 Draft Release，仍需维护者审阅后手动公开；完整步骤见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+应用版本以 `Cargo.toml` 的 `package.version` 为准，采用 SemVer，使用 `-rc.N` 等后缀表示预发布版本；CLI、界面和 Windows 文件版本均由此生成。向 `main` 推送版本变更后，Release 工作流会在完整验证和打包通过后自动创建 `v<version>` tag，并在上传、校验资产后自动公开 Release；完整步骤见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
 ## 诊断与测试
 

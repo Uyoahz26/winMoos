@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       retry:
-        description: 'Reuse an existing version tag at the current main commit to finish a missing Draft Release'
+        description: 'Reuse an existing version tag at the current main commit to finish a missing release'
         required: false
         type: boolean
         default: false
@@ -90,7 +90,7 @@ jobs:
               Write-Host "Version tag $($meta.Tag) already exists at another commit; skipping."
               $shouldRelease = $false
             } elseif ($env:EVENT_NAME -ceq 'workflow_dispatch' -and $env:MANUAL_RETRY -ceq 'true') {
-              Write-Host "Retrying Draft Release for existing tag $($meta.Tag) at this commit."
+              Write-Host "Retrying release for existing tag $($meta.Tag) at this commit."
               $shouldRelease = $true
             } else {
               Write-Host "Version tag $($meta.Tag) already exists; skipping."
@@ -161,7 +161,7 @@ jobs:
         with:
           name: release-windows-x64
           path: ${{ runner.temp }}/winmoos-release-assets
-      - name: Create the version tag if needed and create a new draft only
+      - name: Create the version tag if needed, upload assets and publish the release
         env:
           GH_TOKEN: ${{ github.token }}
           REF_TYPE: ${{ github.ref_type }}
@@ -235,4 +235,11 @@ jobs:
             gh api --method POST "https://uploads.github.com/repos/$env:RELEASE_REPOSITORY/releases/$($release.id)/assets?name=$name" -H 'Content-Type: application/octet-stream' --input $asset.FullName
             if ($LASTEXITCODE -ne 0) { throw 'Asset upload failed; the draft remains unpublished for inspection.' }
           }
-          Write-Host "Created DRAFT release only: $($release.html_url)"
+          # Publish only after both assets are uploaded, so a partial upload never becomes public.
+          $publishRequestFile = Join-Path $env:RUNNER_TEMP 'winmoos-publish-request.json'
+          [IO.File]::WriteAllText($publishRequestFile, (@{ draft = $false } | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
+          $publishedResponse = gh api --method PATCH "repos/$env:RELEASE_REPOSITORY/releases/$($release.id)" --input $publishRequestFile
+          if ($LASTEXITCODE -ne 0) { throw 'Publishing the release failed; the draft and uploaded assets remain for manual completion.' }
+          $published = ($publishedResponse -join "`n") | ConvertFrom-Json
+          if ($published.draft -or $published.tag_name -cne $env:RELEASE_TAG) { throw 'GitHub did not return the expected published release.' }
+          Write-Host "Published release: $($published.html_url)"

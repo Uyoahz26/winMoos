@@ -6,7 +6,7 @@
 
 Windows 10 / 11 x64，开源（MIT）。无驱动、不默认提权；只有手动检查更新或打开项目 / 发布页时才访问 GitHub。
 
-> **早期预览版**：当前版本为 `0.1.0`，尚未完成真实鼠标、多应用和长时间运行验收，不作为稳定版承诺。官方仓库为 [Uyoahz26/winMoos](https://github.com/Uyoahz26/winMoos)，目前尚无公开 Release，可先自行构建。
+> **早期预览版**：当前版本为 `0.1.1`，尚未完成真实鼠标、多应用和长时间运行验收，不作为稳定版承诺。官方仓库为 [Uyoahz26/winMoos](https://github.com/Uyoahz26/winMoos)，发布包见官方 Releases，也可自行构建。
 
 | 浅色主题 | 深色主题 |
 |---|---|

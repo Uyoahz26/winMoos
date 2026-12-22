@@ -6,7 +6,7 @@ Make an ordinary mouse wheel smoother: slow scrolling stays fine and controlled,
 
 Windows 10 / 11 x64, open source (MIT). No drivers, no elevation by default; GitHub is contacted only when you manually check for updates or open the project / release pages.
 
-> **Early preview**: the current version is `0.1.0`. Testing with real mice, across multiple apps, and over long runs is not complete, so it is not promised as a stable release. The official repository is [Uyoahz26/winMoos](https://github.com/Uyoahz26/winMoos). There is no public Release yet; you can build it yourself for now.
+> **Early preview**: the current version is `0.1.1`. Testing with real mice, across multiple apps, and over long runs is not complete, so it is not promised as a stable release. The official repository is [Uyoahz26/winMoos](https://github.com/Uyoahz26/winMoos). Download releases from the official Releases page, or build it yourself.
 
 | Light theme | Dark theme |
 |---|---|
